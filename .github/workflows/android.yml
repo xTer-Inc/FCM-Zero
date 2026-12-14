@@ -31,14 +31,16 @@ jobs:
         run: ./gradlew assembleDebug
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk FCM-Zero-v1.0.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk FCM-Zero-v1.1.1.apk
 
       - name: Create GitHub Release with APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: FCM Zero v1.0.${{ github.run_number }}
+          tag_name: v1.1.1.${{ github.run_number }}
+          name: FCM Zero v1.1.1 (Build ${{ github.run_number }})
           body: |
-            Bản phát hành chính thức của **FCM Zero** (Fix trễ thông báo Xiaomi nội địa MIUI / HyperOS).
-            Tải file `FCM-Zero-v1.0.apk` bên dưới và cài đặt trực tiếp lên điện thoại.
-          files: FCM-Zero-v1.0.apk
+            ### Có gì mới trong FCM Zero v1.1.1:
+            - **Sửa lỗi ghép nối Wireless ADB (`BAD_DECRYPT`):** Chuẩn hóa giao thức SPAKE2/TLS 1.3 và tự động làm mới cổng mDNS khi ghép nối qua thông báo nổi.
+            - **Thêm chế độ dự phòng Shizuku 1 chạm:** Cho phép cấp full quyền và ghi `millet_no_restrict` trực tiếp qua Shizuku nếu đang bật sẵn.
+            - **Sửa lỗi biểu tượng (Icon):** Hiển thị chuẩn logo chiếc chuông xTer ngoài màn hình chính HyperOS/MIUI và thanh thông báo.
+          files: FCM-Zero-v1.1.1.apk
