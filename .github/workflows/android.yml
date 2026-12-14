@@ -31,14 +31,15 @@ jobs:
         run: ./gradlew assembleDebug
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk FCM-Zero-v1.0.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk FCM-Zero-v1.1.0.apk
 
       - name: Create GitHub Release with APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: FCM Zero v1.0.${{ github.run_number }}
+          tag_name: v1.1.0.${{ github.run_number }}
+          name: FCM Zero v1.1.0 (Build ${{ github.run_number }})
           body: |
-            Bản phát hành chính thức của **FCM Zero** (Fix trễ thông báo Xiaomi nội địa MIUI / HyperOS).
-            Tải file `FCM-Zero-v1.0.apk` bên dưới và cài đặt trực tiếp lên điện thoại.
-          files: FCM-Zero-v1.0.apk
+            ### Có gì mới trong FCM Zero v1.1.0:
+            - **Ghép nối thông minh trên thanh thông báo (Direct Reply):** Tự động phát hiện dịch vụ Gỡ lỗi không dây và hiện khung nhập mã 6 số ngay trên thông báo nổi, khắc phục hoàn toàn lỗi tự reset mã khi thoát khỏi Cài đặt.
+            - **Tự động tắt Wireless ADB sau khi Fix:** Đảm bảo an toàn tuyệt đối cho các ứng dụng Ngân hàng và VNeID.
+          files: FCM-Zero-v1.1.0.apk
