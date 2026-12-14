@@ -59,7 +59,8 @@ object SystemProtectionHelper {
     const val GMS_PACKAGE = "com.google.android.gms"
     const val VENDING_PACKAGE = "com.android.vending"
     const val PERMISSION_GET_INSTALLED_APPS = "com.android.permission.GET_INSTALLED_APPS"
-    private const val MILLET_KEY = "millet_no_restrict"
+    const val MILLET_KEY = "MILLET_NO_RESTRICT_APP"
+    const val LEGACY_MILLET_KEY = "millet_no_restrict"
 
     fun isXiaomiDevice(): Boolean {
         val manufacturer = Build.MANUFACTURER.orEmpty().lowercase(Locale.ROOT)
@@ -75,9 +76,28 @@ object SystemProtectionHelper {
     fun getStartupRuntimePermissions(): Array<String> {
         val list = mutableListOf(PERMISSION_GET_INSTALLED_APPS)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            list.add(0, Manifest.permission.POST_NOTIFICATIONS)
+            list.add(Manifest.permission.POST_NOTIFICATIONS)
         }
         return list.toTypedArray()
+    }
+
+    fun hasWriteSettings(context: Context): Boolean =
+        runCatching { Settings.System.canWrite(context) }.getOrDefault(false)
+
+    fun canSelfMaintainWhitelist(context: Context): Boolean =
+        hasWriteSettings(context) || hasWriteSecureSettings(context)
+
+    fun openManageWriteSettings(context: Context): Boolean {
+        val intent = Intent(
+            Settings.ACTION_MANAGE_WRITE_SETTINGS,
+            Uri.parse("package:${context.packageName}")
+        ).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return runCatching {
+            context.startActivity(intent)
+            true
+        }.getOrDefault(false)
     }
 
     fun hasAppPermEditor(context: Context): Boolean {
@@ -163,34 +183,59 @@ object SystemProtectionHelper {
             Manifest.permission.WRITE_SECURE_SETTINGS
         ) == PackageManager.PERMISSION_GRANTED
 
+    fun parseMilletPackages(raw: String?): List<String> =
+        raw.orEmpty()
+            .split(',')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
+            .distinct()
+
+    fun mergeMilletPackages(
+        existingRaw: String?,
+        packagesToAdd: Collection<String>
+    ): String {
+        val existing = parseMilletPackages(existingRaw)
+        val requiredAndSelected = (listOf(APP_PACKAGE, GMS_PACKAGE, VENDING_PACKAGE) + packagesToAdd)
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
+        return (existing + requiredAndSelected)
+            .distinct()
+            .joinToString(",")
+    }
+
     fun readMilletNoRestrict(context: Context): String {
         val cr = context.contentResolver
-        val globalVal = runCatching { Settings.Global.getString(cr, MILLET_KEY) }.getOrNull()
-        val systemVal = runCatching { Settings.System.getString(cr, MILLET_KEY) }.getOrNull()
-        return when {
-            !globalVal.isNullOrBlank() -> globalVal
-            !systemVal.isNullOrBlank() -> systemVal
-            else -> ""
-        }
+        val candidates = listOfNotNull(
+            runCatching { Settings.System.getString(cr, MILLET_KEY) }.getOrNull(),
+            runCatching { Settings.Secure.getString(cr, MILLET_KEY) }.getOrNull(),
+            runCatching { Settings.Global.getString(cr, MILLET_KEY) }.getOrNull(),
+            runCatching { Settings.System.getString(cr, LEGACY_MILLET_KEY) }.getOrNull(),
+            runCatching { Settings.Secure.getString(cr, LEGACY_MILLET_KEY) }.getOrNull(),
+            runCatching { Settings.Global.getString(cr, LEGACY_MILLET_KEY) }.getOrNull()
+        )
+        return candidates.firstOrNull { !it.isNullOrBlank() && !it.equals("null", ignoreCase = true) } ?: ""
     }
 
     fun enforceMilletWhitelistLocally(context: Context, selectedPackages: Set<String>): Boolean {
-        if (!hasWriteSecureSettings(context)) return false
+        val writeSettingsGranted = hasWriteSettings(context)
+        val writeSecureGranted = hasWriteSecureSettings(context)
+        if (!writeSettingsGranted && !writeSecureGranted) return false
+
         val cr = context.contentResolver
-        val existing = readMilletNoRestrict(context)
-            .split(',')
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
+        val merged = mergeMilletPackages(readMilletNoRestrict(context), selectedPackages)
 
-        val merged = (existing + listOf(APP_PACKAGE, GMS_PACKAGE, VENDING_PACKAGE) + selectedPackages)
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-            .distinct()
-            .joinToString(",")
-
-        val globalOk = runCatching { Settings.Global.putString(cr, MILLET_KEY, merged) }.getOrDefault(false)
-        val systemOk = runCatching { Settings.System.putString(cr, MILLET_KEY, merged) }.getOrDefault(false)
-        return globalOk || systemOk
+        var systemOk = false
+        if (writeSettingsGranted) {
+            systemOk = runCatching { Settings.System.putString(cr, MILLET_KEY, merged) }.getOrDefault(false)
+            runCatching { Settings.System.putString(cr, LEGACY_MILLET_KEY, merged) }
+        }
+        var secureFallbackOk = false
+        if (writeSecureGranted) {
+            val sOk = runCatching { Settings.System.putString(cr, MILLET_KEY, merged) }.getOrDefault(false)
+            val gOk = runCatching { Settings.Global.putString(cr, LEGACY_MILLET_KEY, merged) }.getOrDefault(false)
+            secureFallbackOk = sOk || gOk
+        }
+        return systemOk || secureFallbackOk
     }
 
     fun isWirelessAdbEnabled(context: Context): Boolean {
@@ -227,10 +272,10 @@ object SystemProtectionHelper {
         persistentNotificationActive: Boolean
     ): DeviceProtectionSnapshot {
         val rawMillet = readMilletNoRestrict(context)
-        val entries = rawMillet.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        val entries = parseMilletPackages(rawMillet).toSet()
         val fcmZeroWhitelisted = isBatteryOptimizationIgnored(context) || entries.contains(APP_PACKAGE)
         val (autostartSupported, autostartGranted) = checkMiuiAutostart(context)
-        val selfMaint = hasWriteSecureSettings(context)
+        val selfMaint = canSelfMaintainWhitelist(context)
         val gmsReady = entries.contains(GMS_PACKAGE) && entries.contains(VENDING_PACKAGE)
         val wirelessOn = isWirelessAdbEnabled(context)
 

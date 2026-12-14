@@ -247,36 +247,51 @@ fun HomeScreen(
                         }
                     }
                     filteredApps.isEmpty() -> {
-                        LiquidGlassCard(
+                        Column(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 16.dp)
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState()),
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Column(
+                            LiquidGlassCard(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(24.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
+                                    .padding(top = 16.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Search,
-                                    contentDescription = null,
-                                    tint = palette.subtleText,
-                                    modifier = Modifier.size(36.dp)
-                                )
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Text(
-                                    text = strings.noAppsFound,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = palette.subtleText
-                                )
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(24.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Search,
+                                        contentDescription = null,
+                                        tint = palette.subtleText,
+                                        modifier = Modifier.size(36.dp)
+                                    )
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Text(
+                                        text = strings.noAppsFound,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = palette.subtleText
+                                    )
+                                }
                             }
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Text(
+                                text = strings.copyrightFooter,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f),
+                                modifier = Modifier.testTag("copyright_footer")
+                            )
+                            Spacer(modifier = Modifier.height(160.dp))
                         }
                     }
                     else -> {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(bottom = 176.dp),
+                            contentPadding = PaddingValues(bottom = 76.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             items(filteredApps, key = { it.packageName }) { app ->
@@ -286,16 +301,32 @@ fun HomeScreen(
                                     onToggle = { onTogglePackage(app.packageName) }
                                 )
                             }
+                            item(key = "home_copyright_footer") {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 8.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = strings.copyrightFooter,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f),
+                                        modifier = Modifier.testTag("copyright_footer")
+                                    )
+                                    Spacer(modifier = Modifier.height(100.dp))
+                                }
+                            }
                         }
                     }
                 }
 
-                // Glowing Pill Action CTA pinned cleanly above the copyright footer & bottom bar
+                // Glowing Pill Action CTA pinned cleanly above the bottom bar
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .padding(bottom = 108.dp)
+                        .padding(bottom = 92.dp)
                 ) {
                     GlowingPillButton(
                         text = strings.applyFullFixButton(selectedPackages.size),

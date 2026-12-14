@@ -71,11 +71,30 @@ class AdbTlsClient(context: Context) {
             adbManager.connectDevice(host.trim(), port)
             logs += "Connected to $host:$port via libadb-android"
 
-            val joinedPackages = allPackages.joinToString(",")
-            onProgress(FixStepProgress(++stepCounter, totalSteps, "Applying millet_no_restrict whitelist", logs.toList()))
-            val gRes = adbManager.runShellCommand("settings put global millet_no_restrict $joinedPackages")
-            val sRes = adbManager.runShellCommand("settings put system millet_no_restrict $joinedPackages")
-            logs += "millet_no_restrict (global/system): ${if (gRes.success && sRes.success) "OK" else "WARN"}"
+            onProgress(FixStepProgress(++stepCounter, totalSteps, "Reading & merging MILLET_NO_RESTRICT_APP", logs.toList()))
+            val existingSystem = adbManager.runShellCommand("settings get system MILLET_NO_RESTRICT_APP")
+                .takeIf { it.success }?.output
+            val existingLocal = com.example.system.SystemProtectionHelper.readMilletNoRestrict(appContext)
+            val combinedExisting = listOf(existingSystem, existingLocal)
+                .flatMap { com.example.system.SystemProtectionHelper.parseMilletPackages(it) }
+                .joinToString(",")
+            val mergedPackages = com.example.system.SystemProtectionHelper.mergeMilletPackages(
+                existingRaw = combinedExisting,
+                packagesToAdd = allPackages
+            )
+            val sysMainRes = adbManager.runShellCommand(
+                "settings put system MILLET_NO_RESTRICT_APP \"$mergedPackages\""
+            )
+            val sLegacyRes = adbManager.runShellCommand(
+                "settings put system millet_no_restrict \"$mergedPackages\""
+            )
+            val gLegacyRes = adbManager.runShellCommand(
+                "settings put global millet_no_restrict \"$mergedPackages\""
+            )
+            logs += "MILLET_NO_RESTRICT_APP (Settings.System): ${if (sysMainRes.success) "OK" else "WARN"}"
+            if (!sLegacyRes.success || !gLegacyRes.success) {
+                logs += "Legacy millet_no_restrict fallback: partial"
+            }
 
             onProgress(FixStepProgress(++stepCounter, totalSteps, "Granting WRITE_SECURE_SETTINGS to FCM Zero", logs.toList()))
             val secureRes = adbManager.runShellCommand("pm grant $APP_PACKAGE android.permission.WRITE_SECURE_SETTINGS")

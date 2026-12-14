@@ -169,7 +169,17 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
             _shizukuStatus.value = shizukuExecutor.getStatus()
             runCatching {
                 application.contentResolver.registerContentObserver(
-                    Settings.Global.getUriFor("millet_no_restrict"),
+                    Settings.System.getUriFor(SystemProtectionHelper.MILLET_KEY),
+                    false,
+                    milletObserver
+                )
+                application.contentResolver.registerContentObserver(
+                    Settings.Global.getUriFor(SystemProtectionHelper.LEGACY_MILLET_KEY),
+                    false,
+                    milletObserver
+                )
+                application.contentResolver.registerContentObserver(
+                    Settings.System.getUriFor(SystemProtectionHelper.LEGACY_MILLET_KEY),
                     false,
                     milletObserver
                 )
@@ -454,9 +464,9 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
 
     fun protectNowFromDeviceTab() {
         val ctx = getApplication<Application>()
-        if (SystemProtectionHelper.hasWriteSecureSettings(ctx)) {
+        if (SystemProtectionHelper.canSelfMaintainWhitelist(ctx)) {
             viewModelScope.launch {
-                SystemProtectionHelper.enforceMilletWhitelistLocally(
+                val updated = SystemProtectionHelper.enforceMilletWhitelistLocally(
                     ctx,
                     preferences.value.selectedPackages
                 )
@@ -466,10 +476,13 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
                     SystemProtectionHelper.requestIgnoreBatteryOptimizations(ctx)
                 }
                 refreshSnapshot()
+                if (updated) {
+                    val strings = getAppStrings(preferences.value.isVietnamese)
+                    _events.emit(strings.protectNowSuccessToast)
+                }
             }
         } else {
-            _currentTab.value = MainTab.Home
-            openPairingSheet()
+            SystemProtectionHelper.openManageWriteSettings(ctx)
         }
     }
 

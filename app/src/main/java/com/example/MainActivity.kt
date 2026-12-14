@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -16,26 +17,20 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.system.SystemProtectionHelper
@@ -52,13 +47,23 @@ import com.example.ui.theme.FCMZeroTheme
 
 class MainActivity : ComponentActivity() {
 
+    companion object {
+        const val REQUEST_CODE_XIAOMI_PERMS = 1001
+    }
+
     private val viewModel: FcmZeroViewModel by viewModels()
+    private var pendingManualXiaomiEditor: Boolean = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            FcmZeroApp(viewModel = viewModel)
+            FcmZeroApp(
+                viewModel = viewModel,
+                onRequestXiaomiPermissions = { manual ->
+                    requestXiaomiBatchPermissions(manual)
+                }
+            )
         }
     }
 
@@ -66,10 +71,42 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         viewModel.refreshSnapshot()
     }
+
+    fun requestXiaomiBatchPermissions(manual: Boolean) {
+        pendingManualXiaomiEditor = manual
+        ActivityCompat.requestPermissions(
+            this,
+            SystemProtectionHelper.getStartupRuntimePermissions(),
+            REQUEST_CODE_XIAOMI_PERMS
+        )
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<String>,
+        grantResults: IntArray
+    ) {
+        @Suppress("DEPRECATION")
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_CODE_XIAOMI_PERMS) {
+            val manual = pendingManualXiaomiEditor
+            pendingManualXiaomiEditor = false
+            if (!Settings.System.canWrite(this)) {
+                SystemProtectionHelper.openManageWriteSettings(this)
+            } else if (manual || SystemProtectionHelper.hasAppPermEditor(this)) {
+                viewModel.openXiaomiFullPermissions(fallbackAllowed = manual)
+            }
+            viewModel.refreshSnapshot()
+        }
+    }
 }
 
 @Composable
-fun FcmZeroApp(viewModel: FcmZeroViewModel) {
+fun FcmZeroApp(
+    viewModel: FcmZeroViewModel,
+    onRequestXiaomiPermissions: (Boolean) -> Unit
+) {
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
     val currentTab by viewModel.currentTab.collectAsStateWithLifecycle()
     val homeState by viewModel.homeState.collectAsStateWithLifecycle()
@@ -82,7 +119,6 @@ fun FcmZeroApp(viewModel: FcmZeroViewModel) {
     val strings = remember(prefs.isVietnamese) { getAppStrings(prefs.isVietnamese) }
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
-    var pendingManualXiaomiEditor by remember { mutableStateOf(false) }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -98,23 +134,10 @@ fun FcmZeroApp(viewModel: FcmZeroViewModel) {
         viewModel.startNotificationPairingAndOpenDevSettings()
     }
 
-    val xiaomiBatchPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestMultiplePermissions()
-    ) { _ ->
-        val manual = pendingManualXiaomiEditor
-        pendingManualXiaomiEditor = false
-        if (manual || SystemProtectionHelper.hasAppPermEditor(context)) {
-            viewModel.openXiaomiFullPermissions(fallbackAllowed = manual)
-        } else {
-            viewModel.refreshSnapshot()
-        }
-    }
-
     LaunchedEffect(shouldRequestStartupXiaomi) {
         if (shouldRequestStartupXiaomi) {
             viewModel.consumeStartupXiaomiPermissionPrompt()
-            pendingManualXiaomiEditor = false
-            xiaomiBatchPermissionLauncher.launch(SystemProtectionHelper.getStartupRuntimePermissions())
+            onRequestXiaomiPermissions(false)
         }
     }
 
@@ -223,10 +246,7 @@ fun FcmZeroApp(viewModel: FcmZeroViewModel) {
                                     },
                                     onTogglePreviewDonate = viewModel::setPreviewDonateTab,
                                     onGrantXiaomiFullPermissions = {
-                                        pendingManualXiaomiEditor = true
-                                        xiaomiBatchPermissionLauncher.launch(
-                                            SystemProtectionHelper.getStartupRuntimePermissions()
-                                        )
+                                        onRequestXiaomiPermissions(true)
                                     },
                                     onWakeFcmNow = viewModel::wakeFcmNow,
                                     onOpenFcmDiagnostics = viewModel::openFcmDiagnostics
@@ -239,28 +259,13 @@ fun FcmZeroApp(viewModel: FcmZeroViewModel) {
                         }
                     }
 
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = strings.copyrightFooter,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f),
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier
-                                .padding(bottom = 2.dp)
-                                .testTag("copyright_footer")
-                        )
-                        LiquidGlassBottomBar(
-                            currentTab = currentTab,
-                            showDonateTab = viewModel.isVietnamRegion || prefs.previewDonateTab,
-                            strings = strings,
-                            onSelectTab = viewModel::selectTab
-                        )
-                    }
+                    LiquidGlassBottomBar(
+                        currentTab = currentTab,
+                        showDonateTab = viewModel.isVietnamRegion || prefs.previewDonateTab,
+                        strings = strings,
+                        onSelectTab = viewModel::selectTab,
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    )
                 }
             }
         }

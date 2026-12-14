@@ -118,11 +118,21 @@ class ShizukuFixExecutor(private val context: Context) {
                 return AdbShellResult(cmd, output, code == 0)
             }
 
-            val joinedPackages = allPackages.joinToString(",")
-            onProgress(FixStepProgress(++stepCounter, totalSteps, "Applying millet_no_restrict whitelist", logs.toList()))
-            val gRes = runCmd("settings put global millet_no_restrict $joinedPackages")
-            val sRes = runCmd("settings put system millet_no_restrict $joinedPackages")
-            logs += "millet_no_restrict (global/system): ${if (gRes.success && sRes.success) "OK" else "WARN"}"
+            onProgress(FixStepProgress(++stepCounter, totalSteps, "Reading & merging MILLET_NO_RESTRICT_APP", logs.toList()))
+            val existingSystem = runCmd("settings get system MILLET_NO_RESTRICT_APP")
+                .takeIf { it.success }?.output
+            val existingLocal = com.example.system.SystemProtectionHelper.readMilletNoRestrict(context)
+            val combinedExisting = listOf(existingSystem, existingLocal)
+                .flatMap { com.example.system.SystemProtectionHelper.parseMilletPackages(it) }
+                .joinToString(",")
+            val mergedPackages = com.example.system.SystemProtectionHelper.mergeMilletPackages(
+                existingRaw = combinedExisting,
+                packagesToAdd = allPackages
+            )
+            val sysMainRes = runCmd("settings put system MILLET_NO_RESTRICT_APP \"$mergedPackages\"")
+            runCmd("settings put system millet_no_restrict \"$mergedPackages\"")
+            runCmd("settings put global millet_no_restrict \"$mergedPackages\"")
+            logs += "MILLET_NO_RESTRICT_APP (Settings.System): ${if (sysMainRes.success) "OK" else "WARN"}"
 
             onProgress(FixStepProgress(++stepCounter, totalSteps, "Granting WRITE_SECURE_SETTINGS to FCM Zero", logs.toList()))
             val secureRes = runCmd("pm grant $APP_PACKAGE android.permission.WRITE_SECURE_SETTINGS")

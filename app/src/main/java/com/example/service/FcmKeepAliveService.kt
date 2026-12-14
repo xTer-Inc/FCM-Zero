@@ -134,12 +134,17 @@ class FcmKeepAliveService : Service() {
         milletObserver = observer
         runCatching {
             contentResolver.registerContentObserver(
-                Settings.Global.getUriFor("millet_no_restrict"),
+                Settings.System.getUriFor(SystemProtectionHelper.MILLET_KEY),
                 false,
                 observer
             )
             contentResolver.registerContentObserver(
-                Settings.System.getUriFor("millet_no_restrict"),
+                Settings.Global.getUriFor(SystemProtectionHelper.LEGACY_MILLET_KEY),
+                false,
+                observer
+            )
+            contentResolver.registerContentObserver(
+                Settings.System.getUriFor(SystemProtectionHelper.LEGACY_MILLET_KEY),
                 false,
                 observer
             )

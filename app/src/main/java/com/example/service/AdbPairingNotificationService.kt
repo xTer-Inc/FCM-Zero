@@ -203,7 +203,7 @@ class AdbPairingNotificationService : Service() {
             }
 
             val detail = when {
-                fixApplied -> "Đã cấu hình millet_no_restrict, GMS & ngắt ADB cho Banking/VNeID. Chạm để kiểm tra Tùy chọn nhà phát triển."
+                fixApplied -> "Đã gộp app vào MILLET_NO_RESTRICT_APP, cấu hình GMS & ngắt ADB cho Banking/VNeID. Chạm để kiểm tra Tùy chọn nhà phát triển."
                 connectHost != null && connectPort != null ->
                     context.getString(R.string.notification_pairing_connected_text, connectHost, connectPort)
                 else -> "Đã ghép nối thành công! Chạm để quay lại FCM Zero."

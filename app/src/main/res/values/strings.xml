@@ -3,7 +3,7 @@
     <string name="notification_channel_keepalive">FCM Keep-Alive Protection</string>
     <string name="notification_channel_keepalive_desc">Persistent service maintaining HyperOS/MIUI FCM whitelist and GMS heartbeat.</string>
     <string name="notification_keepalive_title">FCM Zero Protection Active</string>
-    <string name="notification_keepalive_text">Monitoring millet_no_restrict and keeping GMS push channel awake.</string>
+    <string name="notification_keepalive_text">Monitoring MILLET_NO_RESTRICT_APP and keeping GMS push channel awake.</string>
     <string name="notification_channel_pairing">Wireless ADB Pairing</string>
     <string name="notification_channel_pairing_desc">Interactive Direct-Reply notification for Wireless Debugging pairing without leaving Developer Options.</string>
     <string name="notification_pairing_action_label">Nhập mã ghép nối (Enter Pairing Code)</string>

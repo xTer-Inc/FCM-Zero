@@ -121,4 +121,44 @@ class ExampleUnitTest {
             )
         )
     }
+
+    @Test
+    fun `millet whitelist parser and merger preserve existing packages`() {
+        assertEquals("MILLET_NO_RESTRICT_APP", SystemProtectionHelper.MILLET_KEY)
+
+        val parsed = SystemProtectionHelper.parseMilletPackages(
+            "com.google.android.apps.maps, com.zing.zalo , null, , com.zing.zalo"
+        )
+        assertEquals(listOf("com.google.android.apps.maps", "com.zing.zalo"), parsed)
+
+        val merged = SystemProtectionHelper.mergeMilletPackages(
+            existingRaw = "com.google.android.apps.maps, com.zing.zalo",
+            packagesToAdd = listOf("com.facebook.orca", "com.zing.zalo", "  ")
+        )
+        assertEquals(
+            "com.google.android.apps.maps,com.zing.zalo,com.xter.fcmzero,com.google.android.gms,com.android.vending,com.facebook.orca",
+            merged
+        )
+
+        val mergedFromNull = SystemProtectionHelper.mergeMilletPackages(
+            existingRaw = "null",
+            packagesToAdd = listOf("com.whatsapp")
+        )
+        assertEquals(
+            "com.xter.fcmzero,com.google.android.gms,com.android.vending,com.whatsapp",
+            mergedFromNull
+        )
+    }
+
+    @Test
+    fun `v121 strings reference MILLET_NO_RESTRICT_APP and copyright footer`() {
+        val en = getAppStrings(isVietnamese = false)
+        val vi = getAppStrings(isVietnamese = true)
+        assertTrue(en.currentWhitelistTitle.contains("MILLET_NO_RESTRICT_APP"))
+        assertTrue(vi.currentWhitelistTitle.contains("MILLET_NO_RESTRICT_APP"))
+        assertTrue(en.protectNowSuccessToast.contains("MILLET_NO_RESTRICT_APP"))
+        assertTrue(vi.protectNowSuccessToast.contains("MILLET_NO_RESTRICT_APP"))
+        assertEquals("© 2026 xTer", en.copyrightFooter)
+        assertEquals("© 2026 xTer", vi.copyrightFooter)
+    }
 }
