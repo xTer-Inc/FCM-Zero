@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeveloperMode
@@ -60,6 +61,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.adb.FixExecutionSummary
 import com.example.adb.NsdDiscoveryState
+import com.example.adb.ShizukuStatus
 import com.example.system.InstalledAppInfo
 import com.example.ui.AdbConnectionBadge
 import com.example.ui.AppStrings
@@ -74,6 +76,7 @@ fun HomeScreen(
     strings: AppStrings,
     homeState: HomeUiState,
     nsdState: NsdDiscoveryState,
+    shizukuStatus: ShizukuStatus,
     adbBadge: AdbConnectionBadge,
     selectedPackages: Set<String>,
     onOpenPairingSheet: () -> Unit,
@@ -89,6 +92,7 @@ fun HomeScreen(
     onOpenDevOptions: () -> Unit,
     onStartNotificationPairing: () -> Unit,
     onRunAutoFullFix: () -> Unit,
+    onRunShizukuFix: () -> Unit,
     onDismissSecurityDialog: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -124,8 +128,11 @@ fun HomeScreen(
                 strings = strings,
                 adbBadge = adbBadge,
                 nsdState = nsdState,
+                shizukuStatus = shizukuStatus,
+                isBusy = homeState.fixProgress != null,
                 onClick = onOpenPairingSheet,
-                onStartNotificationPairing = onStartNotificationPairing
+                onStartNotificationPairing = onStartNotificationPairing,
+                onRunShizukuFix = onRunShizukuFix
             )
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -337,8 +344,11 @@ private fun AdbStatusCard(
     strings: AppStrings,
     adbBadge: AdbConnectionBadge,
     nsdState: NsdDiscoveryState,
+    shizukuStatus: ShizukuStatus,
+    isBusy: Boolean,
     onClick: () -> Unit,
-    onStartNotificationPairing: () -> Unit
+    onStartNotificationPairing: () -> Unit,
+    onRunShizukuFix: () -> Unit
 ) {
     val palette = LocalLiquidPalette.current
     val (badgeLabel, subtitle, statusColor, icon) = when (adbBadge) {
@@ -421,6 +431,14 @@ private fun AdbStatusCard(
                             color = palette.accentCyan
                         )
                     }
+                    if (shizukuStatus.isServiceRunning) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = strings.shizukuReadyLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.statusGreen
+                        )
+                    }
                 }
             }
 
@@ -441,6 +459,46 @@ private fun AdbStatusCard(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = strings.notificationPairingButton,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            // 1-Tap Shizuku Fallback Pill Button (Zero-Error Backup)
+            val shizukuAccent = if (shizukuStatus.isServiceRunning) palette.statusGreen else palette.accentCyan
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(shizukuAccent.copy(alpha = if (shizukuStatus.isServiceRunning) 0.18f else 0.10f))
+                    .border(
+                        width = 1.dp,
+                        color = shizukuAccent.copy(alpha = if (shizukuStatus.isServiceRunning) 0.70f else 0.38f),
+                        shape = RoundedCornerShape(24.dp)
+                    )
+                    .clickable(enabled = !isBusy, onClick = onRunShizukuFix)
+                    .padding(horizontal = 16.dp)
+                    .testTag("shizuku_fallback_button"),
+                contentAlignment = Alignment.Center
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Bolt,
+                        contentDescription = strings.shizukuFallbackButton,
+                        tint = shizukuAccent,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = strings.shizukuFallbackButton,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (shizukuStatus.isServiceRunning) shizukuAccent else MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )

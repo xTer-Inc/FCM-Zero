@@ -71,6 +71,7 @@ fun FcmZeroApp(viewModel: FcmZeroViewModel) {
     val currentTab by viewModel.currentTab.collectAsStateWithLifecycle()
     val homeState by viewModel.homeState.collectAsStateWithLifecycle()
     val nsdState by viewModel.nsdState.collectAsStateWithLifecycle()
+    val shizukuStatus by viewModel.shizukuStatus.collectAsStateWithLifecycle()
     val adbBadge by viewModel.adbBadge.collectAsStateWithLifecycle()
     val snapshot by viewModel.protectionSnapshot.collectAsStateWithLifecycle()
 
@@ -136,6 +137,7 @@ fun FcmZeroApp(viewModel: FcmZeroViewModel) {
                                     strings = strings,
                                     homeState = homeState,
                                     nsdState = nsdState,
+                                    shizukuStatus = shizukuStatus,
                                     adbBadge = adbBadge,
                                     selectedPackages = prefs.selectedPackages,
                                     onOpenPairingSheet = viewModel::openPairingSheet,
@@ -167,6 +169,7 @@ fun FcmZeroApp(viewModel: FcmZeroViewModel) {
                                         }
                                     },
                                     onRunAutoFullFix = viewModel::runAutoFullFix,
+                                    onRunShizukuFix = viewModel::runFullFixViaShizuku,
                                     onDismissSecurityDialog = viewModel::dismissSecurityDialog
                                 )
                                 MainTab.Device -> DeviceScreen(

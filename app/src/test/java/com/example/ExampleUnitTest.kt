@@ -1,38 +1,97 @@
 package com.example
 
 import com.example.adb.AdbDiscoveryCoordinator
+import com.example.adb.AdbEndpoint
 import com.example.adb.Ed25519Spake2
+import com.example.adb.NsdDiscoveryState
 import com.example.ui.getAppStrings
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ExampleUnitTest {
 
     @Test
-    fun `spake2 message generation and aes gcm roundtrip`() {
-        val session = Ed25519Spake2.Spake2ClientSession("123456".toByteArray())
-        val msg = session.getMyMessage()
-        assertEquals(32, msg.size)
+    fun `spake2 mutual handshake derives identical aes-gcm key and decrypts 8192-byte peer info`() {
+        val exportedTlsKey = ByteArray(64) { (it * 7 + 3).toByte() }
+        val passwordBytes = "482910".toByteArray(Charsets.UTF_8) + exportedTlsKey
 
-        val sharedKey = ByteArray(32) { it.toByte() }
-        val sender = Ed25519Spake2.PairingAesGcm(sharedKey)
-        val receiver = Ed25519Spake2.PairingAesGcm(sharedKey)
-        val payload = "fcmzero@android".toByteArray()
-        val encrypted = sender.encrypt(payload)
-        val decrypted = receiver.decrypt(encrypted)
-        assertEquals("fcmzero@android", String(decrypted))
+        val client = Ed25519Spake2.Spake2ClientSession(passwordBytes)
+        val server = Ed25519Spake2.Spake2ServerSession(passwordBytes)
+
+        val clientMsg = client.getMyMessage()
+        val serverMsg = server.getMyMessage()
+        assertEquals(32, clientMsg.size)
+        assertEquals(32, serverMsg.size)
+
+        val clientSecret = client.processServerMessage(serverMsg)
+        val serverSecret = server.processClientMessage(clientMsg)
+        assertNotNull(clientSecret)
+        assertNotNull(serverSecret)
+        assertArrayEquals(clientSecret, serverSecret)
+
+        val clientCipher = Ed25519Spake2.PairingAesGcm(clientSecret!!)
+        val serverCipher = Ed25519Spake2.PairingAesGcm(serverSecret!!)
+
+        val clientPeerInfo = ByteArray(8192)
+        clientPeerInfo[0] = 0
+        "fcmzero@android".toByteArray(Charsets.UTF_8).copyInto(clientPeerInfo, destinationOffset = 1)
+
+        val encryptedFromClient = clientCipher.encrypt(clientPeerInfo)
+        assertEquals(8192 + 16, encryptedFromClient.size)
+        assertArrayEquals(clientPeerInfo, serverCipher.decrypt(encryptedFromClient))
+
+        val serverPeerInfo = ByteArray(8192)
+        serverPeerInfo[0] = 1
+        "adbd@xiaomi".toByteArray(Charsets.UTF_8).copyInto(serverPeerInfo, destinationOffset = 1)
+
+        val encryptedFromServer = serverCipher.encrypt(serverPeerInfo)
+        assertArrayEquals(serverPeerInfo, clientCipher.decrypt(encryptedFromServer))
     }
 
     @Test
-    fun `localized strings support English and Vietnamese`() {
+    fun `discovery coordinator overwrites and clears latestDiscoveredPort`() {
+        AdbDiscoveryCoordinator.updateStateSnapshot(
+            NsdDiscoveryState(
+                isScanning = true,
+                pairingEndpoint = AdbEndpoint("adb-pair", "127.0.0.1", 37111)
+            )
+        )
+        assertEquals("127.0.0.1", AdbDiscoveryCoordinator.latestDiscoveredHost)
+        assertEquals(37111, AdbDiscoveryCoordinator.latestDiscoveredPort)
+
+        AdbDiscoveryCoordinator.updateStateSnapshot(
+            NsdDiscoveryState(
+                isScanning = true,
+                pairingEndpoint = AdbEndpoint("adb-pair", "192.168.1.50", 42999)
+            )
+        )
+        assertEquals("192.168.1.50", AdbDiscoveryCoordinator.latestDiscoveredHost)
+        assertEquals(42999, AdbDiscoveryCoordinator.latestDiscoveredPort)
+
+        AdbDiscoveryCoordinator.updateStateSnapshot(
+            NsdDiscoveryState(
+                isScanning = true,
+                pairingEndpoint = null
+            )
+        )
+        assertNull(AdbDiscoveryCoordinator.latestDiscoveredHost)
+        assertNull(AdbDiscoveryCoordinator.latestDiscoveredPort)
+    }
+
+    @Test
+    fun `localized strings support English, Vietnamese, and Shizuku backup labels`() {
         val en = getAppStrings(isVietnamese = false)
         val vi = getAppStrings(isVietnamese = true)
         assertEquals("FCM Zero", en.appTitle)
         assertEquals("FCM Zero", vi.appTitle)
-        assertNotNull(en.applyFullFixButton(3))
-        assertNotNull(vi.applyFullFixButton(3))
+        assertEquals("Connect via Shizuku (Backup)", en.shizukuFallbackButton)
+        assertEquals("Kết nối qua Shizuku (Dự phòng)", vi.shizukuFallbackButton)
+        assertTrue(en.applyFullFixButton(3).contains("3"))
+        assertTrue(vi.applyFullFixButton(3).contains("3"))
     }
 
     @Test

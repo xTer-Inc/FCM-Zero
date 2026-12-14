@@ -7,6 +7,7 @@ import android.os.Looper
 import android.provider.Settings
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import android.content.pm.PackageManager
 import com.example.adb.AdbDiscoveryCoordinator
 import com.example.adb.AdbKeyManager
 import com.example.adb.AdbPairingClient
@@ -14,6 +15,8 @@ import com.example.adb.AdbTlsClient
 import com.example.adb.FixExecutionSummary
 import com.example.adb.FixStepProgress
 import com.example.adb.NsdDiscoveryState
+import com.example.adb.ShizukuFixExecutor
+import com.example.adb.ShizukuStatus
 import com.example.data.PreferencesRepository
 import com.example.data.UserPreferences
 import com.example.service.AdbPairingNotificationService
@@ -22,6 +25,7 @@ import com.example.system.DeviceProtectionSnapshot
 import com.example.system.InstalledAppInfo
 import com.example.system.SystemProtectionHelper
 import com.example.worker.ProtectionSyncWorker
+import rikka.shizuku.Shizuku
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -69,6 +73,7 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
     private val nsdDiscovery = AdbDiscoveryCoordinator.getOrCreate(application)
     private val pairingClient = AdbPairingClient(keyManager)
     private val adbClient = AdbTlsClient(keyManager)
+    private val shizukuExecutor = ShizukuFixExecutor(application)
 
     val isVietnamRegion: Boolean = SystemProtectionHelper.isVietnamRegion()
 
@@ -76,6 +81,9 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
         .stateIn(viewModelScope, SharingStarted.Eagerly, UserPreferences())
 
     val nsdState: StateFlow<NsdDiscoveryState> = nsdDiscovery.state
+
+    private val _shizukuStatus = MutableStateFlow(ShizukuStatus())
+    val shizukuStatus: StateFlow<ShizukuStatus> = _shizukuStatus.asStateFlow()
 
     private val _currentTab = MutableStateFlow(MainTab.Home)
     val currentTab: StateFlow<MainTab> = _currentTab.asStateFlow()
@@ -121,12 +129,41 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    private val shizukuBinderReceivedListener = Shizuku.OnBinderReceivedListener {
+        refreshShizukuStatus()
+    }
+
+    private val shizukuBinderDeadListener = Shizuku.OnBinderDeadListener {
+        refreshShizukuStatus()
+    }
+
+    private val shizukuPermissionListener = Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
+        if (requestCode == ShizukuFixExecutor.REQUEST_CODE_SHIZUKU) {
+            refreshShizukuStatus()
+            if (grantResult == PackageManager.PERMISSION_GRANTED) {
+                executeShizukuBatchFix()
+            } else {
+                viewModelScope.launch {
+                    val strings = getAppStrings(preferences.value.isVietnamese)
+                    _events.emit(strings.shizukuPermissionDeniedToast)
+                }
+            }
+        }
+    }
+
     init {
         loadInstalledApps()
+
+        runCatching {
+            Shizuku.addBinderReceivedListenerSticky(shizukuBinderReceivedListener)
+            Shizuku.addBinderDeadListener(shizukuBinderDeadListener)
+            Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)
+        }
 
         viewModelScope.launch(Dispatchers.IO) {
             delay(250)
             nsdDiscovery.startDiscovery()
+            _shizukuStatus.value = shizukuExecutor.getStatus()
             runCatching {
                 application.contentResolver.registerContentObserver(
                     Settings.Global.getUriFor("millet_no_restrict"),
@@ -320,13 +357,67 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun runFullFixViaShizuku() {
+        val status = shizukuExecutor.getStatus()
+        _shizukuStatus.value = status
+        if (!status.isServiceRunning) {
+            viewModelScope.launch {
+                val strings = getAppStrings(preferences.value.isVietnamese)
+                _events.emit(strings.shizukuNotRunningToast)
+            }
+            return
+        }
+        if (!status.isPermissionGranted) {
+            val requested = shizukuExecutor.requestPermission()
+            if (!requested) {
+                viewModelScope.launch {
+                    val strings = getAppStrings(preferences.value.isVietnamese)
+                    _events.emit(strings.shizukuNotRunningToast)
+                }
+            }
+            return
+        }
+        executeShizukuBatchFix()
+    }
+
+    private fun executeShizukuBatchFix() {
+        if (_homeState.value.fixProgress != null) return
+        val selected = preferences.value.selectedPackages.toList()
+        viewModelScope.launch {
+            val summary = shizukuExecutor.applyFullFixViaShizuku(
+                selectedPackages = selected,
+                onProgress = { progress ->
+                    _homeState.update { it.copy(fixProgress = progress) }
+                }
+            )
+            if (summary.writeSecureSettingsGranted) {
+                prefsRepo.setAutoProtection(true)
+                ProtectionSyncWorker.schedule(getApplication())
+            }
+            _homeState.update {
+                it.copy(
+                    fixProgress = null,
+                    fixSummaryDialog = summary
+                )
+            }
+            refreshSnapshot()
+        }
+    }
+
     fun dismissSecurityDialog() {
         _homeState.update { it.copy(fixSummaryDialog = null) }
         refreshSnapshot()
     }
 
+    fun refreshShizukuStatus() {
+        viewModelScope.launch(Dispatchers.IO) {
+            _shizukuStatus.value = shizukuExecutor.getStatus()
+        }
+    }
+
     fun refreshSnapshot() {
         viewModelScope.launch(Dispatchers.IO) {
+            _shizukuStatus.value = shizukuExecutor.getStatus()
             val prefs = preferences.value
             _protectionSnapshot.value = SystemProtectionHelper.getProtectionSnapshot(
                 context = getApplication(),
@@ -447,6 +538,11 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
     }
 
     override fun onCleared() {
+        runCatching {
+            Shizuku.removeBinderReceivedListener(shizukuBinderReceivedListener)
+            Shizuku.removeBinderDeadListener(shizukuBinderDeadListener)
+            Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener)
+        }
         if (!AdbPairingNotificationService.isRunning) {
             nsdDiscovery.stopDiscovery()
         }

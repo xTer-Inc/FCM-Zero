@@ -16,6 +16,14 @@ object AdbDiscoveryCoordinator {
     @Volatile
     private var discoveryInstance: AdbNsdDiscovery? = null
 
+    @Volatile
+    var latestDiscoveredHost: String? = null
+        private set
+
+    @Volatile
+    var latestDiscoveredPort: Int? = null
+        private set
+
     private val _sharedState = MutableStateFlow(NsdDiscoveryState())
     val state: StateFlow<NsdDiscoveryState> = _sharedState.asStateFlow()
 
@@ -35,6 +43,9 @@ object AdbDiscoveryCoordinator {
 
     fun updateStateSnapshot(newState: NsdDiscoveryState) {
         _sharedState.value = newState
+        val pairing = newState.pairingEndpoint
+        latestDiscoveredHost = pairing?.host
+        latestDiscoveredPort = pairing?.port
     }
 
     fun latestState(): NsdDiscoveryState =

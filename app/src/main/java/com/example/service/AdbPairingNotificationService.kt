@@ -108,7 +108,7 @@ class AdbPairingNotificationService : Service() {
                 .build()
 
             val replyAction = NotificationCompat.Action.Builder(
-                R.drawable.ic_stat_fcm_zero,
+                R.drawable.ic_stat_bell,
                 context.getString(R.string.notification_pairing_action_label),
                 replyPendingIntent
             )
@@ -142,7 +142,7 @@ class AdbPairingNotificationService : Service() {
             }
 
             return NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_stat_fcm_zero)
+                .setSmallIcon(R.drawable.ic_stat_bell)
                 .setContentTitle(title)
                 .setContentText(body)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(body))
@@ -153,7 +153,7 @@ class AdbPairingNotificationService : Service() {
                 .setContentIntent(contentPendingIntent)
                 .addAction(replyAction)
                 .addAction(
-                    R.drawable.ic_stat_fcm_zero,
+                    R.drawable.ic_stat_bell,
                     context.getString(R.string.notification_pairing_stop),
                     stopPendingIntent
                 )
@@ -163,7 +163,7 @@ class AdbPairingNotificationService : Service() {
         fun buildWorkingNotification(context: Context, host: String, port: Int): Notification {
             ensureChannel(context)
             return NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_stat_fcm_zero)
+                .setSmallIcon(R.drawable.ic_stat_bell)
                 .setContentTitle("Đang ghép nối $host:$port...")
                 .setContentText("Đang xác thực SPAKE2 TLS & kết nối Wireless ADB...")
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -196,7 +196,7 @@ class AdbPairingNotificationService : Service() {
             }
 
             return NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_stat_fcm_zero)
+                .setSmallIcon(R.drawable.ic_stat_bell)
                 .setContentTitle(context.getString(R.string.notification_pairing_connected_title))
                 .setContentText(detail)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(detail))
@@ -260,8 +260,13 @@ class AdbPairingNotificationService : Service() {
                         NOTIFICATION_ID,
                         buildInteractiveNotification(applicationContext, ep)
                     )
-                } else if (ep == null) {
+                } else if (ep == null && lastAnnouncedPort != null) {
                     lastAnnouncedPort = null
+                    val nm = getSystemService(NotificationManager::class.java)
+                    nm.notify(
+                        NOTIFICATION_ID,
+                        buildInteractiveNotification(applicationContext, null)
+                    )
                 }
             }
         }

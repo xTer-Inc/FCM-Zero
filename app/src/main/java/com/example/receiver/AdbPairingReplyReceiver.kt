@@ -39,10 +39,15 @@ class AdbPairingReplyReceiver : BroadcastReceiver() {
             try {
                 val nsdState = AdbDiscoveryCoordinator.latestState()
                 val discoveredPairing = nsdState.pairingEndpoint
+                val activeHost = discoveredPairing?.host
+                    ?: AdbDiscoveryCoordinator.latestDiscoveredHost
+                    ?: "127.0.0.1"
+                val activePort = discoveredPairing?.port
+                    ?: AdbDiscoveryCoordinator.latestDiscoveredPort
                 val parsed = AdbDiscoveryCoordinator.parsePairingReplyInput(
                     rawInput = replyText,
-                    fallbackHost = discoveredPairing?.host ?: "127.0.0.1",
-                    fallbackPort = discoveredPairing?.port
+                    fallbackHost = activeHost,
+                    fallbackPort = activePort
                 )
 
                 if (parsed == null) {

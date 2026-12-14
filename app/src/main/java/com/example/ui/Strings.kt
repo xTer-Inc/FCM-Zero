@@ -78,7 +78,11 @@ data class AppStrings(
     val copyrightFooter: String,
     val notificationPairingButton: String,
     val notificationPairingHint: String,
-    val notificationPairingStartedToast: String
+    val notificationPairingStartedToast: String,
+    val shizukuFallbackButton: String,
+    val shizukuReadyLabel: String,
+    val shizukuNotRunningToast: String,
+    val shizukuPermissionDeniedToast: String
 )
 
 fun getAppStrings(isVietnamese: Boolean): AppStrings = if (isVietnamese) {
@@ -160,7 +164,11 @@ fun getAppStrings(isVietnamese: Boolean): AppStrings = if (isVietnamese) {
         copyrightFooter = "© 2026 xTer",
         notificationPairingButton = "Ghép nối qua Thông báo (Shizuku-style)",
         notificationPairingHint = "Tự bắt cổng mDNS & nhập mã 6 số ngay trên thanh thông báo khi đang ở Tùy chọn nhà phát triển.",
-        notificationPairingStartedToast = "Đã bật thông báo Ghép nối! Hãy vào Gỡ lỗi không dây > Ghép nối bằng mã."
+        notificationPairingStartedToast = "Đã bật thông báo Ghép nối! Hãy vào Gỡ lỗi không dây > Ghép nối bằng mã.",
+        shizukuFallbackButton = "Kết nối qua Shizuku (Dự phòng)",
+        shizukuReadyLabel = "Shizuku đang chạy • Cấp quyền 1 chạm",
+        shizukuNotRunningToast = "Shizuku chưa chạy. Hãy mở ứng dụng Shizuku và khởi động dịch vụ trước.",
+        shizukuPermissionDeniedToast = "Quyền Shizuku bị từ chối cho FCM Zero."
     )
 } else {
     AppStrings(
@@ -241,6 +249,10 @@ fun getAppStrings(isVietnamese: Boolean): AppStrings = if (isVietnamese) {
         copyrightFooter = "© 2026 xTer",
         notificationPairingButton = "Pair via Notification (Direct Reply)",
         notificationPairingHint = "Auto-detects mDNS pairing port so you can enter the 6-digit code in the notification without leaving Developer Options.",
-        notificationPairingStartedToast = "Pairing notification active! Open Wireless Debugging > Pair device with pairing code."
+        notificationPairingStartedToast = "Pairing notification active! Open Wireless Debugging > Pair device with pairing code.",
+        shizukuFallbackButton = "Connect via Shizuku (Backup)",
+        shizukuReadyLabel = "Shizuku active • 1-tap zero-error fix",
+        shizukuNotRunningToast = "Shizuku service is not running. Start Shizuku first.",
+        shizukuPermissionDeniedToast = "Shizuku permission denied for FCM Zero."
     )
 }

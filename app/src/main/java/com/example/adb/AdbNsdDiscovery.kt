@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import java.net.Inet4Address
+import java.util.ArrayDeque
 import java.util.concurrent.Executors
 
 data class AdbEndpoint(
@@ -43,9 +44,14 @@ class AdbNsdDiscovery(private val context: Context) {
     private var pairingListener: NsdManager.DiscoveryListener? = null
     private var connectListener: NsdManager.DiscoveryListener? = null
 
+    private val activeServiceCallbacks = mutableListOf<NsdManager.ServiceInfoCallback>()
+    private val resolveQueue = ArrayDeque<Pair<NsdServiceInfo, Boolean>>()
+    private var isResolvingLegacy = false
+
     fun startDiscovery() {
         if (_state.value.isScanning) return
         _state.update { it.copy(isScanning = true, error = null) }
+        AdbDiscoveryCoordinator.updateStateSnapshot(_state.value)
 
         callbackExecutor.execute {
             runCatching {
@@ -63,6 +69,7 @@ class AdbNsdDiscovery(private val context: Context) {
                 nsdManager.discoverServices(SERVICE_CONNECT, NsdManager.PROTOCOL_DNS_SD, connectListener)
             }.onFailure { err ->
                 _state.update { it.copy(isScanning = false, error = err.message) }
+                AdbDiscoveryCoordinator.updateStateSnapshot(_state.value)
             }
         }
     }
@@ -78,6 +85,15 @@ class AdbNsdDiscovery(private val context: Context) {
             pairingListener = null
             connectListener = null
 
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                activeServiceCallbacks.forEach { cb ->
+                    runCatching { nsdManager.unregisterServiceInfoCallback(cb) }
+                }
+                activeServiceCallbacks.clear()
+            }
+            resolveQueue.clear()
+            isResolvingLegacy = false
+
             runCatching {
                 if (multicastLock?.isHeld == true) {
                     multicastLock?.release()
@@ -85,6 +101,7 @@ class AdbNsdDiscovery(private val context: Context) {
             }
             multicastLock = null
             _state.update { it.copy(isScanning = false) }
+            AdbDiscoveryCoordinator.updateStateSnapshot(_state.value)
         }
     }
 
@@ -97,21 +114,14 @@ class AdbNsdDiscovery(private val context: Context) {
             }
 
             override fun onServiceLost(serviceInfo: NsdServiceInfo) {
-                _state.update { current ->
-                    if (isPairing && current.pairingEndpoint?.serviceName == serviceInfo.serviceName) {
-                        current.copy(pairingEndpoint = null)
-                    } else if (!isPairing && current.connectEndpoint?.serviceName == serviceInfo.serviceName) {
-                        current.copy(connectEndpoint = null)
-                    } else {
-                        current
-                    }
-                }
+                clearLostEndpoint(isPairing, serviceInfo.serviceName)
             }
 
             override fun onDiscoveryStopped(serviceType: String) = Unit
 
             override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
                 _state.update { it.copy(error = "mDNS start failed ($errorCode)") }
+                AdbDiscoveryCoordinator.updateStateSnapshot(_state.value)
             }
 
             override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) = Unit
@@ -121,48 +131,113 @@ class AdbNsdDiscovery(private val context: Context) {
     @Suppress("DEPRECATION")
     private fun resolveServiceCompat(serviceInfo: NsdServiceInfo, isPairing: Boolean) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            runCatching {
-                nsdManager.registerServiceInfoCallback(
-                    serviceInfo,
-                    callbackExecutor,
-                    object : NsdManager.ServiceInfoCallback {
-                        override fun onServiceInfoCallbackRegistrationFailed(errorCode: Int) = Unit
-                        override fun onServiceUpdated(updatedInfo: NsdServiceInfo) {
-                            val host = updatedInfo.hostAddresses.firstOrNull { it is Inet4Address }?.hostAddress
-                                ?: updatedInfo.hostAddresses.firstOrNull()?.hostAddress
-                            if (!host.isNullOrBlank() && updatedInfo.port > 0) {
-                                publishEndpoint(isPairing, AdbEndpoint(updatedInfo.serviceName, host, updatedInfo.port))
-                                runCatching { nsdManager.unregisterServiceInfoCallback(this) }
-                            }
-                        }
-
-                        override fun onServiceLost() = Unit
-                        override fun onServiceInfoCallbackUnregistered() = Unit
+            callbackExecutor.execute {
+                val callback = object : NsdManager.ServiceInfoCallback {
+                    override fun onServiceInfoCallbackRegistrationFailed(errorCode: Int) {
+                        activeServiceCallbacks.remove(this)
                     }
-                )
+
+                    override fun onServiceUpdated(updatedInfo: NsdServiceInfo) {
+                        val host = updatedInfo.hostAddresses.firstOrNull { it is Inet4Address }?.hostAddress
+                            ?: updatedInfo.hostAddresses.firstOrNull()?.hostAddress
+                        if (!host.isNullOrBlank() && updatedInfo.port > 0) {
+                            publishEndpoint(
+                                isPairing = isPairing,
+                                endpoint = AdbEndpoint(updatedInfo.serviceName, host, updatedInfo.port)
+                            )
+                        }
+                    }
+
+                    override fun onServiceLost() {
+                        clearLostEndpoint(isPairing, serviceInfo.serviceName)
+                        activeServiceCallbacks.remove(this)
+                        runCatching { nsdManager.unregisterServiceInfoCallback(this) }
+                    }
+
+                    override fun onServiceInfoCallbackUnregistered() {
+                        activeServiceCallbacks.remove(this)
+                    }
+                }
+                activeServiceCallbacks.add(callback)
+                runCatching {
+                    nsdManager.registerServiceInfoCallback(serviceInfo, callbackExecutor, callback)
+                }.onFailure {
+                    activeServiceCallbacks.remove(callback)
+                }
             }
         } else {
-            runCatching {
-                nsdManager.resolveService(serviceInfo, object : NsdManager.ResolveListener {
-                    override fun onResolveFailed(si: NsdServiceInfo?, errorCode: Int) = Unit
-                    override fun onServiceResolved(resolved: NsdServiceInfo) {
-                        val host = resolved.host?.hostAddress ?: return
-                        if (resolved.port > 0) {
-                            publishEndpoint(isPairing, AdbEndpoint(resolved.serviceName, host, resolved.port))
-                        }
-                    }
-                })
+            callbackExecutor.execute {
+                resolveQueue.addLast(serviceInfo to isPairing)
+                pumpLegacyResolveQueue()
             }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun pumpLegacyResolveQueue() {
+        if (isResolvingLegacy) return
+        val next = resolveQueue.pollFirst() ?: return
+        isResolvingLegacy = true
+        val (serviceInfo, isPairing) = next
+        runCatching {
+            nsdManager.resolveService(serviceInfo, object : NsdManager.ResolveListener {
+                override fun onResolveFailed(si: NsdServiceInfo?, errorCode: Int) {
+                    callbackExecutor.execute {
+                        isResolvingLegacy = false
+                        pumpLegacyResolveQueue()
+                    }
+                }
+
+                override fun onServiceResolved(resolved: NsdServiceInfo) {
+                    val host = resolved.host?.hostAddress
+                    if (!host.isNullOrBlank() && resolved.port > 0) {
+                        publishEndpoint(
+                            isPairing = isPairing,
+                            endpoint = AdbEndpoint(resolved.serviceName, host, resolved.port)
+                        )
+                    }
+                    callbackExecutor.execute {
+                        isResolvingLegacy = false
+                        pumpLegacyResolveQueue()
+                    }
+                }
+            })
+        }.onFailure {
+            isResolvingLegacy = false
+            pumpLegacyResolveQueue()
         }
     }
 
     private fun publishEndpoint(isPairing: Boolean, endpoint: AdbEndpoint) {
         _state.update { current ->
             if (isPairing) {
+                // Always overwrite with the newest resolved pairing endpoint & port
                 current.copy(pairingEndpoint = endpoint, error = null)
             } else {
                 current.copy(connectEndpoint = endpoint, error = null)
             }
         }
+        AdbDiscoveryCoordinator.updateStateSnapshot(_state.value)
+    }
+
+    private fun clearLostEndpoint(isPairing: Boolean, lostServiceName: String) {
+        _state.update { current ->
+            if (isPairing) {
+                val activeName = current.pairingEndpoint?.serviceName
+                if (activeName == null || lostServiceName.isBlank() || activeName == lostServiceName) {
+                    current.copy(pairingEndpoint = null)
+                } else {
+                    current
+                }
+            } else {
+                val activeName = current.connectEndpoint?.serviceName
+                if (activeName == null || lostServiceName.isBlank() || activeName == lostServiceName) {
+                    current.copy(connectEndpoint = null)
+                } else {
+                    current
+                }
+            }
+        }
+        AdbDiscoveryCoordinator.updateStateSnapshot(_state.value)
     }
 }

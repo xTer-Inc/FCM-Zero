@@ -57,15 +57,14 @@ object Ed25519Spake2 {
     }
 
     class Spake2ClientSession(password: ByteArray) {
-        private val rawPassword = password.copyOf()
-        private val passwordScalar: BigInteger
+        private val passwordHash: ByteArray =
+            MessageDigest.getInstance("SHA-512").digest(password)
+        private val passwordScalar: BigInteger =
+            fromLittleEndian(passwordHash).mod(L)
         private val myPrivateScalar: BigInteger
         private val myMessage: ByteArray
 
         init {
-            val sha512 = MessageDigest.getInstance("SHA-512").digest(password)
-            passwordScalar = fromLittleEndian(sha512).mod(L)
-
             val privBytes = ByteArray(32).also { SecureRandom().nextBytes(it) }
             privBytes[0] = (privBytes[0].toInt() and 248).toByte()
             privBytes[31] = (privBytes[31].toInt() and 63).toByte()
@@ -99,7 +98,54 @@ object Ed25519Spake2 {
             updateBlock(myMessage)
             updateBlock(serverMsg)
             updateBlock(kBytes)
-            updateBlock(rawPassword)
+            updateBlock(passwordHash)
+            return digest.digest()
+        }
+    }
+
+    internal class Spake2ServerSession(password: ByteArray) {
+        private val passwordHash: ByteArray =
+            MessageDigest.getInstance("SHA-512").digest(password)
+        private val passwordScalar: BigInteger =
+            fromLittleEndian(passwordHash).mod(L)
+        private val myPrivateScalar: BigInteger
+        private val myMessage: ByteArray
+
+        init {
+            val privBytes = ByteArray(32).also { SecureRandom().nextBytes(it) }
+            privBytes[0] = (privBytes[0].toInt() and 248).toByte()
+            privBytes[31] = (privBytes[31].toInt() and 63).toByte()
+            privBytes[31] = (privBytes[31].toInt() or 64).toByte()
+            myPrivateScalar = fromLittleEndian(privBytes)
+
+            val yB = scalarMult(ExtPoint.BASE, myPrivateScalar)
+            val wN = scalarMult(POINT_N, passwordScalar)
+            val bobPoint = pointAdd(yB, wN)
+            myMessage = encodePoint(bobPoint)
+        }
+
+        fun getMyMessage(): ByteArray = myMessage.copyOf()
+
+        fun processClientMessage(clientMsg: ByteArray): ByteArray? {
+            if (clientMsg.size != 32) return null
+            val clientPoint = decodePoint(clientMsg) ?: return null
+
+            val wM = scalarMult(POINT_M, passwordScalar)
+            val unblinded = pointAdd(clientPoint, pointNegate(wM))
+            val kPoint = scalarMult(unblinded, myPrivateScalar)
+            val kBytes = encodePoint(kPoint)
+
+            val digest = MessageDigest.getInstance("SHA-256")
+            fun updateBlock(data: ByteArray) {
+                digest.update(le64(data.size.toLong()))
+                digest.update(data)
+            }
+            updateBlock(CLIENT_NAME)
+            updateBlock(SERVER_NAME)
+            updateBlock(clientMsg)
+            updateBlock(myMessage)
+            updateBlock(kBytes)
+            updateBlock(passwordHash)
             return digest.digest()
         }
     }

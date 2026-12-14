@@ -177,7 +177,7 @@ class FcmKeepAliveService : Service() {
         )
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_stat_fcm_zero)
+            .setSmallIcon(R.drawable.ic_stat_bell)
             .setContentTitle(getString(R.string.notification_keepalive_title))
             .setContentText(getString(R.string.notification_keepalive_text))
             .setOngoing(true)
