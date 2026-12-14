@@ -6,14 +6,15 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.app.RemoteInput
 import com.example.adb.AdbDiscoveryCoordinator
-import com.example.adb.AdbKeyManager
 import com.example.adb.AdbPairingClient
 import com.example.adb.AdbTlsClient
 import com.example.data.PreferencesRepository
 import com.example.service.AdbPairingNotificationService
+import com.example.worker.ProtectionSyncWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class AdbPairingReplyReceiver : BroadcastReceiver() {
@@ -75,15 +76,14 @@ class AdbPairingReplyReceiver : BroadcastReceiver() {
                     )
                 )
 
-                val keyManager = AdbKeyManager(appContext)
-                val pairingResult = AdbPairingClient(keyManager).pair(
+                val pairingResult = AdbPairingClient(appContext).pair(
                     host = parsed.host,
                     port = parsed.port,
                     pairingCode = parsed.code
                 )
 
                 if (pairingResult.isFailure) {
-                    val msg = pairingResult.exceptionOrNull()?.message ?: "SPAKE2 pairing failed"
+                    val msg = pairingResult.exceptionOrNull()?.message ?: "Wireless ADB pairing failed"
                     nm.notify(
                         AdbPairingNotificationService.NOTIFICATION_ID,
                         AdbPairingNotificationService.buildInteractiveNotification(
@@ -95,23 +95,46 @@ class AdbPairingReplyReceiver : BroadcastReceiver() {
                     return@launch
                 }
 
-                PreferencesRepository(appContext).setPaired(true)
+                val prefsRepo = PreferencesRepository(appContext)
+                prefsRepo.setPaired(true)
 
-                // Wait briefly for _adb-tls-connect._tcp to advertise if not resolved yet
+                // Wait for _adb-tls-connect._tcp to resolve if not immediately available
                 var connectEndpoint = AdbDiscoveryCoordinator.latestState().connectEndpoint
                 var attempts = 0
-                while (connectEndpoint == null && attempts < 16) {
+                while (connectEndpoint == null && attempts < 24) {
                     delay(250)
                     connectEndpoint = AdbDiscoveryCoordinator.latestState().connectEndpoint
                     attempts++
                 }
 
+                var fixApplied = false
                 if (connectEndpoint != null) {
-                    val probeClient = AdbTlsClient(keyManager)
-                    runCatching {
-                        probeClient.connect(connectEndpoint.host, connectEndpoint.port).getOrThrow()
+                    val selectedPackages = runCatching {
+                        prefsRepo.preferencesFlow.first().selectedPackages.toList()
+                    }.getOrDefault(emptyList())
+
+                    val summary = AdbTlsClient(appContext).applyFullFixAndSecureDevice(
+                        host = connectEndpoint.host,
+                        port = connectEndpoint.port,
+                        selectedPackages = selectedPackages,
+                        onProgress = { progress ->
+                            nm.notify(
+                                AdbPairingNotificationService.NOTIFICATION_ID,
+                                AdbPairingNotificationService.buildWorkingNotification(
+                                    context = appContext,
+                                    host = connectEndpoint.host,
+                                    port = connectEndpoint.port,
+                                    detail = "${progress.stepIndex}/${progress.totalSteps}: ${progress.currentLabel}"
+                                )
+                            )
+                        }
+                    )
+                    if (summary.writeSecureSettingsGranted) {
+                        prefsRepo.setAutoProtection(true)
+                        ProtectionSyncWorker.schedule(appContext)
                     }
-                    probeClient.close()
+                    AdbDiscoveryCoordinator.publishFixSummary(summary)
+                    fixApplied = summary.error == null
                 }
 
                 nm.notify(
@@ -119,7 +142,8 @@ class AdbPairingReplyReceiver : BroadcastReceiver() {
                     AdbPairingNotificationService.buildConnectedNotification(
                         context = appContext,
                         connectHost = connectEndpoint?.host,
-                        connectPort = connectEndpoint?.port
+                        connectPort = connectEndpoint?.port,
+                        fixApplied = fixApplied
                     )
                 )
                 AdbPairingNotificationService.detachAfterSuccess(appContext)

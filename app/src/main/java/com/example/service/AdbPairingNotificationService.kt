@@ -160,12 +160,18 @@ class AdbPairingNotificationService : Service() {
                 .build()
         }
 
-        fun buildWorkingNotification(context: Context, host: String, port: Int): Notification {
+        fun buildWorkingNotification(
+            context: Context,
+            host: String,
+            port: Int,
+            detail: String = "Đang xác thực Wireless ADB & áp dụng Full Fix..."
+        ): Notification {
             ensureChannel(context)
             return NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_bell)
-                .setContentTitle("Đang ghép nối $host:$port...")
-                .setContentText("Đang xác thực SPAKE2 TLS & kết nối Wireless ADB...")
+                .setContentTitle("Đang xử lý $host:$port...")
+                .setContentText(detail)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(detail))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setOnlyAlertOnce(true)
                 .setProgress(0, 0, true)
@@ -176,7 +182,8 @@ class AdbPairingNotificationService : Service() {
         fun buildConnectedNotification(
             context: Context,
             connectHost: String?,
-            connectPort: Int?
+            connectPort: Int?,
+            fixApplied: Boolean = false
         ): Notification {
             ensureChannel(context)
             val openIntent = Intent(context, MainActivity::class.java).apply {
@@ -189,15 +196,22 @@ class AdbPairingNotificationService : Service() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
 
-            val detail = if (connectHost != null && connectPort != null) {
-                context.getString(R.string.notification_pairing_connected_text, connectHost, connectPort)
+            val title = if (fixApplied) {
+                "Đã cấp Full Quyền & Ngắt Wireless ADB!"
             } else {
-                "Đã ghép nối thành công! Chạm để quay lại FCM Zero."
+                context.getString(R.string.notification_pairing_connected_title)
+            }
+
+            val detail = when {
+                fixApplied -> "Đã cấu hình millet_no_restrict, GMS & ngắt ADB cho Banking/VNeID. Chạm để kiểm tra Tùy chọn nhà phát triển."
+                connectHost != null && connectPort != null ->
+                    context.getString(R.string.notification_pairing_connected_text, connectHost, connectPort)
+                else -> "Đã ghép nối thành công! Chạm để quay lại FCM Zero."
             }
 
             return NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_bell)
-                .setContentTitle(context.getString(R.string.notification_pairing_connected_title))
+                .setContentTitle(title)
                 .setContentText(detail)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(detail))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)

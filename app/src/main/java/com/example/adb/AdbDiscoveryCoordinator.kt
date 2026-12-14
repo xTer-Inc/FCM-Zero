@@ -27,6 +27,9 @@ object AdbDiscoveryCoordinator {
     private val _sharedState = MutableStateFlow(NsdDiscoveryState())
     val state: StateFlow<NsdDiscoveryState> = _sharedState.asStateFlow()
 
+    private val _pendingFixSummary = MutableStateFlow<FixExecutionSummary?>(null)
+    val pendingFixSummary: StateFlow<FixExecutionSummary?> = _pendingFixSummary.asStateFlow()
+
     @Synchronized
     fun getOrCreate(context: Context): AdbNsdDiscovery {
         discoveryInstance?.let { return it }
@@ -46,6 +49,14 @@ object AdbDiscoveryCoordinator {
         val pairing = newState.pairingEndpoint
         latestDiscoveredHost = pairing?.host
         latestDiscoveredPort = pairing?.port
+    }
+
+    fun publishFixSummary(summary: FixExecutionSummary) {
+        _pendingFixSummary.value = summary
+    }
+
+    fun consumeFixSummary() {
+        _pendingFixSummary.value = null
     }
 
     fun latestState(): NsdDiscoveryState =

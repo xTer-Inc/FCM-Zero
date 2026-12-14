@@ -16,8 +16,8 @@ android {
     applicationId = "com.xter.fcmzero"
     minSdk = 24
     targetSdk = 36
-    versionCode = 111
-    versionName = "1.1.1"
+    versionCode = 120
+    versionName = "1.2.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -126,6 +126,7 @@ dependencies {
   implementation(libs.conscrypt.android)
   implementation(libs.shizuku.api)
   implementation(libs.shizuku.provider)
+  implementation(libs.libadb.android)
   // implementation(libs.logging.interceptor)
   // implementation(libs.moshi.kotlin)
   // implementation(libs.okhttp)

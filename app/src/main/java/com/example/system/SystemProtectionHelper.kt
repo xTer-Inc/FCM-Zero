@@ -58,7 +58,83 @@ object SystemProtectionHelper {
     const val APP_PACKAGE = "com.xter.fcmzero"
     const val GMS_PACKAGE = "com.google.android.gms"
     const val VENDING_PACKAGE = "com.android.vending"
+    const val PERMISSION_GET_INSTALLED_APPS = "com.android.permission.GET_INSTALLED_APPS"
     private const val MILLET_KEY = "millet_no_restrict"
+
+    fun isXiaomiDevice(): Boolean {
+        val manufacturer = Build.MANUFACTURER.orEmpty().lowercase(Locale.ROOT)
+        val brand = Build.BRAND.orEmpty().lowercase(Locale.ROOT)
+        return manufacturer.contains("xiaomi") ||
+            manufacturer.contains("redmi") ||
+            manufacturer.contains("poco") ||
+            brand.contains("xiaomi") ||
+            brand.contains("redmi") ||
+            brand.contains("poco")
+    }
+
+    fun getStartupRuntimePermissions(): Array<String> {
+        val list = mutableListOf(PERMISSION_GET_INSTALLED_APPS)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            list.add(0, Manifest.permission.POST_NOTIFICATIONS)
+        }
+        return list.toTypedArray()
+    }
+
+    fun hasAppPermEditor(context: Context): Boolean {
+        val intent = Intent("miui.intent.action.APP_PERM_EDITOR").apply {
+            putExtra("extra_pkgname", context.packageName)
+        }
+        return runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.resolveActivity(intent, PackageManager.ResolveInfoFlags.of(0L)) != null
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.resolveActivity(intent, 0) != null
+            }
+        }.getOrDefault(false)
+    }
+
+    fun openXiaomiPermissionsEditor(
+        context: Context,
+        allowFallbackToAppDetails: Boolean = true
+    ): Boolean {
+        val miuiIntents = listOf(
+            Intent("miui.intent.action.APP_PERM_EDITOR").apply {
+                setClassName(
+                    "com.miui.securitycenter",
+                    "com.miui.permcenter.permissions.PermissionsEditorActivity"
+                )
+                putExtra("extra_pkgname", context.packageName)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            },
+            Intent("miui.intent.action.APP_PERM_EDITOR").apply {
+                setClassName(
+                    "com.miui.securitycenter",
+                    "com.miui.permcenter.permissions.AppPermissionsEditorActivity"
+                )
+                putExtra("extra_pkgname", context.packageName)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            },
+            Intent("miui.intent.action.APP_PERM_EDITOR").apply {
+                putExtra("extra_pkgname", context.packageName)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+        )
+        for (intent in miuiIntents) {
+            if (runCatching { context.startActivity(intent); true }.getOrDefault(false)) {
+                return true
+            }
+        }
+        if (allowFallbackToAppDetails) {
+            runCatching {
+                context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = Uri.parse("package:${context.packageName}")
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                })
+            }
+        }
+        return false
+    }
 
     fun isVietnamRegion(): Boolean {
         val candidates = mutableListOf<Locale>()

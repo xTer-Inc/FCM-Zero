@@ -9,7 +9,6 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import android.content.pm.PackageManager
 import com.example.adb.AdbDiscoveryCoordinator
-import com.example.adb.AdbKeyManager
 import com.example.adb.AdbPairingClient
 import com.example.adb.AdbTlsClient
 import com.example.adb.FixExecutionSummary
@@ -25,6 +24,7 @@ import com.example.system.DeviceProtectionSnapshot
 import com.example.system.InstalledAppInfo
 import com.example.system.SystemProtectionHelper
 import com.example.worker.ProtectionSyncWorker
+import kotlinx.coroutines.flow.first
 import rikka.shizuku.Shizuku
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -69,10 +69,9 @@ data class HomeUiState(
 class FcmZeroViewModel(application: Application) : AndroidViewModel(application) {
 
     private val prefsRepo = PreferencesRepository(application)
-    private val keyManager = AdbKeyManager(application)
     private val nsdDiscovery = AdbDiscoveryCoordinator.getOrCreate(application)
-    private val pairingClient = AdbPairingClient(keyManager)
-    private val adbClient = AdbTlsClient(keyManager)
+    private val pairingClient = AdbPairingClient(application)
+    private val adbClient = AdbTlsClient(application)
     private val shizukuExecutor = ShizukuFixExecutor(application)
 
     val isVietnamRegion: Boolean = SystemProtectionHelper.isVietnamRegion()
@@ -84,6 +83,10 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
 
     private val _shizukuStatus = MutableStateFlow(ShizukuStatus())
     val shizukuStatus: StateFlow<ShizukuStatus> = _shizukuStatus.asStateFlow()
+
+    private val _shouldRequestStartupXiaomiPermissions = MutableStateFlow(false)
+    val shouldRequestStartupXiaomiPermissions: StateFlow<Boolean> =
+        _shouldRequestStartupXiaomiPermissions.asStateFlow()
 
     private val _currentTab = MutableStateFlow(MainTab.Home)
     val currentTab: StateFlow<MainTab> = _currentTab.asStateFlow()
@@ -197,6 +200,28 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
                         )
                     }
                     updated
+                }
+            }
+        }
+
+        viewModelScope.launch {
+            val initialPrefs = prefsRepo.preferencesFlow.first()
+            if (!initialPrefs.xiaomiPromptCompleted) {
+                _shouldRequestStartupXiaomiPermissions.value = true
+            }
+        }
+
+        viewModelScope.launch {
+            AdbDiscoveryCoordinator.pendingFixSummary.collect { summary ->
+                if (summary != null) {
+                    _homeState.update {
+                        it.copy(
+                            fixProgress = null,
+                            fixSummaryDialog = summary
+                        )
+                    }
+                    AdbDiscoveryCoordinator.consumeFixSummary()
+                    refreshSnapshot()
                 }
             }
         }
@@ -507,6 +532,28 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
 
     fun openMiuiAutostart() {
         SystemProtectionHelper.openMiuiAutostartSettings(getApplication())
+    }
+
+    fun consumeStartupXiaomiPermissionPrompt() {
+        _shouldRequestStartupXiaomiPermissions.value = false
+        viewModelScope.launch {
+            prefsRepo.setXiaomiPromptCompleted(true)
+        }
+    }
+
+    fun openXiaomiFullPermissions(fallbackAllowed: Boolean) {
+        val ctx = getApplication<Application>()
+        val openedMiui = SystemProtectionHelper.openXiaomiPermissionsEditor(
+            context = ctx,
+            allowFallbackToAppDetails = fallbackAllowed
+        )
+        if (openedMiui && fallbackAllowed) {
+            viewModelScope.launch {
+                val strings = getAppStrings(preferences.value.isVietnamese)
+                _events.emit(strings.xiaomiPermissionsOpenedToast)
+            }
+        }
+        refreshSnapshot()
     }
 
     fun openDeveloperSettings() {

@@ -18,7 +18,8 @@ data class UserPreferences(
     val autoProtectionEnabled: Boolean = false,
     val persistentNotificationEnabled: Boolean = false,
     val isPaired: Boolean = false,
-    val previewDonateTab: Boolean = false
+    val previewDonateTab: Boolean = false,
+    val xiaomiPromptCompleted: Boolean = false
 )
 
 class PreferencesRepository(private val context: Context) {
@@ -31,6 +32,7 @@ class PreferencesRepository(private val context: Context) {
         val PERSISTENT_NOTIFICATION = booleanPreferencesKey("persistent_notification")
         val IS_PAIRED = booleanPreferencesKey("is_paired")
         val PREVIEW_DONATE_TAB = booleanPreferencesKey("preview_donate_tab")
+        val XIAOMI_PROMPT_COMPLETED = booleanPreferencesKey("xiaomi_prompt_completed")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.dataStore.data.map { prefs ->
@@ -42,7 +44,8 @@ class PreferencesRepository(private val context: Context) {
             autoProtectionEnabled = prefs[Keys.AUTO_PROTECTION] ?: false,
             persistentNotificationEnabled = prefs[Keys.PERSISTENT_NOTIFICATION] ?: false,
             isPaired = prefs[Keys.IS_PAIRED] ?: false,
-            previewDonateTab = prefs[Keys.PREVIEW_DONATE_TAB] ?: false
+            previewDonateTab = prefs[Keys.PREVIEW_DONATE_TAB] ?: false,
+            xiaomiPromptCompleted = prefs[Keys.XIAOMI_PROMPT_COMPLETED] ?: false
         )
     }
 
@@ -72,5 +75,9 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setPreviewDonateTab(enabled: Boolean) {
         context.dataStore.edit { it[Keys.PREVIEW_DONATE_TAB] = enabled }
+    }
+
+    suspend fun setXiaomiPromptCompleted(completed: Boolean) {
+        context.dataStore.edit { it[Keys.XIAOMI_PROMPT_COMPLETED] = completed }
     }
 }

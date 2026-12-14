@@ -146,9 +146,8 @@ class ShizukuFixExecutor(private val context: Context) {
             }
 
             onProgress(FixStepProgress(++stepCounter, totalSteps, "Securing Wireless ADB for Banking/VNeID", logs.toList()))
-            val wifiOff = runCmd("settings put global adb_wifi_enabled 0")
-            val adbOff = runCmd("settings put global adb_enabled 0")
-            wirelessDisabled = wifiOff.success || adbOff.success
+            val adbOff = runCmd("settings put global adb_enabled 0; settings put global adb_wifi_enabled 0")
+            wirelessDisabled = adbOff.success
             logs += "Security cleanup: adb_wifi_enabled=0, adb_enabled=0 sent via Shizuku"
 
             FixExecutionSummary(

@@ -2,10 +2,10 @@ package com.example
 
 import com.example.adb.AdbDiscoveryCoordinator
 import com.example.adb.AdbEndpoint
-import com.example.adb.Ed25519Spake2
+import com.example.adb.FixExecutionSummary
 import com.example.adb.NsdDiscoveryState
+import com.example.system.SystemProtectionHelper
 import com.example.ui.getAppStrings
-import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -15,45 +15,13 @@ import org.junit.Test
 class ExampleUnitTest {
 
     @Test
-    fun `spake2 mutual handshake derives identical aes-gcm key and decrypts 8192-byte peer info`() {
-        val exportedTlsKey = ByteArray(64) { (it * 7 + 3).toByte() }
-        val passwordBytes = "482910".toByteArray(Charsets.UTF_8) + exportedTlsKey
-
-        val client = Ed25519Spake2.Spake2ClientSession(passwordBytes)
-        val server = Ed25519Spake2.Spake2ServerSession(passwordBytes)
-
-        val clientMsg = client.getMyMessage()
-        val serverMsg = server.getMyMessage()
-        assertEquals(32, clientMsg.size)
-        assertEquals(32, serverMsg.size)
-
-        val clientSecret = client.processServerMessage(serverMsg)
-        val serverSecret = server.processClientMessage(clientMsg)
-        assertNotNull(clientSecret)
-        assertNotNull(serverSecret)
-        assertArrayEquals(clientSecret, serverSecret)
-
-        val clientCipher = Ed25519Spake2.PairingAesGcm(clientSecret!!)
-        val serverCipher = Ed25519Spake2.PairingAesGcm(serverSecret!!)
-
-        val clientPeerInfo = ByteArray(8192)
-        clientPeerInfo[0] = 0
-        "fcmzero@android".toByteArray(Charsets.UTF_8).copyInto(clientPeerInfo, destinationOffset = 1)
-
-        val encryptedFromClient = clientCipher.encrypt(clientPeerInfo)
-        assertEquals(8192 + 16, encryptedFromClient.size)
-        assertArrayEquals(clientPeerInfo, serverCipher.decrypt(encryptedFromClient))
-
-        val serverPeerInfo = ByteArray(8192)
-        serverPeerInfo[0] = 1
-        "adbd@xiaomi".toByteArray(Charsets.UTF_8).copyInto(serverPeerInfo, destinationOffset = 1)
-
-        val encryptedFromServer = serverCipher.encrypt(serverPeerInfo)
-        assertArrayEquals(serverPeerInfo, clientCipher.decrypt(encryptedFromServer))
+    fun `xiaomi startup runtime permissions include GET_INSTALLED_APPS`() {
+        val perms = SystemProtectionHelper.getStartupRuntimePermissions().toList()
+        assertTrue(perms.contains(SystemProtectionHelper.PERMISSION_GET_INSTALLED_APPS))
     }
 
     @Test
-    fun `discovery coordinator overwrites and clears latestDiscoveredPort`() {
+    fun `discovery coordinator overwrites, clears ports, and publishes fix summary`() {
         AdbDiscoveryCoordinator.updateStateSnapshot(
             NsdDiscoveryState(
                 isScanning = true,
@@ -80,16 +48,29 @@ class ExampleUnitTest {
         )
         assertNull(AdbDiscoveryCoordinator.latestDiscoveredHost)
         assertNull(AdbDiscoveryCoordinator.latestDiscoveredPort)
+
+        val summary = FixExecutionSummary(
+            grantedPackages = listOf("com.xter.fcmzero", "com.google.android.gms"),
+            logs = listOf("OK"),
+            writeSecureSettingsGranted = true,
+            wirelessAdbDisabledByShell = true
+        )
+        AdbDiscoveryCoordinator.publishFixSummary(summary)
+        assertEquals(summary, AdbDiscoveryCoordinator.pendingFixSummary.value)
+        AdbDiscoveryCoordinator.consumeFixSummary()
+        assertNull(AdbDiscoveryCoordinator.pendingFixSummary.value)
     }
 
     @Test
-    fun `localized strings support English, Vietnamese, and Shizuku backup labels`() {
+    fun `localized strings support English, Vietnamese, Shizuku, and Xiaomi labels`() {
         val en = getAppStrings(isVietnamese = false)
         val vi = getAppStrings(isVietnamese = true)
         assertEquals("FCM Zero", en.appTitle)
         assertEquals("FCM Zero", vi.appTitle)
         assertEquals("Connect via Shizuku (Backup)", en.shizukuFallbackButton)
         assertEquals("Kết nối qua Shizuku (Dự phòng)", vi.shizukuFallbackButton)
+        assertEquals("Grant Full System Permissions (Xiaomi)", en.grantXiaomiPermissionsButton)
+        assertEquals("Cấp Full Quyền Hệ Thống (Xiaomi)", vi.grantXiaomiPermissionsButton)
         assertTrue(en.applyFullFixButton(3).contains("3"))
         assertTrue(vi.applyFullFixButton(3).contains("3"))
     }

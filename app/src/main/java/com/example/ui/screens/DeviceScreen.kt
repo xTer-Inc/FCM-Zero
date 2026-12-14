@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SettingsApplications
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Warning
@@ -62,6 +63,7 @@ fun DeviceScreen(
     onToggleAutoProtection: (Boolean) -> Unit,
     onTogglePersistentNotification: (Boolean) -> Unit,
     onTogglePreviewDonate: (Boolean) -> Unit,
+    onGrantXiaomiFullPermissions: () -> Unit,
     onWakeFcmNow: () -> Unit,
     onOpenFcmDiagnostics: () -> Unit,
     modifier: Modifier = Modifier
@@ -315,7 +317,7 @@ fun DeviceScreen(
                 }
             }
 
-            // Tools Card
+            // Xiaomi Full System Permissions & Tools Card
             item {
                 LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
                     Column(
@@ -326,6 +328,33 @@ fun DeviceScreen(
                             text = strings.toolsTitle,
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface
+                        )
+
+                        Button(
+                            onClick = onGrantXiaomiFullPermissions,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.tertiary,
+                                contentColor = MaterialTheme.colorScheme.onTertiary
+                            ),
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("grant_xiaomi_permissions_button")
+                        ) {
+                            Icon(Icons.Filled.Security, contentDescription = null)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = strings.grantXiaomiPermissionsButton,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        Text(
+                            text = strings.grantXiaomiPermissionsDesc,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.subtleText
                         )
 
                         Button(

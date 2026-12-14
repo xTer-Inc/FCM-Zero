@@ -1,14 +1,8 @@
 package com.example.adb
 
+import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
-import java.io.DataInputStream
-import java.io.DataOutputStream
-import java.net.InetSocketAddress
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
-import javax.net.ssl.SSLSocket
 
 data class AdbShellResult(
     val command: String,
@@ -31,114 +25,27 @@ data class FixExecutionSummary(
     val error: String? = null
 )
 
-class AdbTlsClient(private val keyManager: AdbKeyManager) {
+class AdbTlsClient(context: Context) {
 
     companion object {
-        private const val A_CNXN = 0x4e584e43
-        private const val A_AUTH = 0x48545541
-        private const val A_OPEN = 0x4e45504f
-        private const val A_OKAY = 0x59414b4f
-        private const val A_CLSE = 0x45534c43
-        private const val A_WRTE = 0x45545257
-
-        private const val A_VERSION = 0x01000001
-        private const val MAX_PAYLOAD = 256 * 1024
-
-        private const val AUTH_TOKEN = 1
-        private const val AUTH_SIGNATURE = 2
-        private const val AUTH_RSAPUBLICKEY = 3
-
         private const val APP_PACKAGE = "com.xter.fcmzero"
         private const val GMS_PACKAGE = "com.google.android.gms"
         private const val VENDING_PACKAGE = "com.android.vending"
     }
 
-    private data class AdbMessage(
-        val command: Int,
-        val arg0: Int,
-        val arg1: Int,
-        val data: ByteArray
-    )
-
-    private var socket: SSLSocket? = null
-    private var input: DataInputStream? = null
-    private var output: DataOutputStream? = null
-    private var nextLocalId = 1
+    private val appContext = context.applicationContext
+    private val adbManager: FcmZeroAdbConnectionManager
+        get() = FcmZeroAdbConnectionManager.getInstance(appContext)
 
     suspend fun connect(host: String, port: Int): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
-            close()
-            val sslContext = keyManager.createSslContext()
-            val tlsSocket = (sslContext.socketFactory.createSocket() as SSLSocket).apply {
-                soTimeout = 15_000
-                connect(InetSocketAddress(host, port), 10_000)
-                startHandshake()
-            }
-            socket = tlsSocket
-            input = DataInputStream(tlsSocket.inputStream)
-            output = DataOutputStream(tlsSocket.outputStream)
-
-            sendMessage(A_CNXN, A_VERSION, MAX_PAYLOAD, "host::\u0000".toByteArray(Charsets.UTF_8))
-
-            var sentSignature = false
-            while (true) {
-                val msg = readMessage()
-                when (msg.command) {
-                    A_CNXN -> return@runCatching
-                    A_AUTH -> {
-                        if (msg.arg0 == AUTH_TOKEN) {
-                            if (!sentSignature) {
-                                sentSignature = true
-                                val sig = keyManager.signAuthToken(msg.data)
-                                sendMessage(A_AUTH, AUTH_SIGNATURE, 0, sig)
-                            } else {
-                                val pubBytes = (keyManager.getOrCreateCredentials().adbPublicKeyString + "\u0000")
-                                    .toByteArray(Charsets.UTF_8)
-                                sendMessage(A_AUTH, AUTH_RSAPUBLICKEY, 0, pubBytes)
-                            }
-                        } else {
-                            error("Unexpected ADB AUTH type: ${msg.arg0}")
-                        }
-                    }
-                    else -> error("Unexpected ADB handshake command: 0x${msg.command.toString(16)}")
-                }
-            }
+            require(port in 1..65535) { "Invalid ADB port: $port" }
+            adbManager.connectDevice(host.trim(), port)
         }
     }
 
     suspend fun executeShell(command: String): AdbShellResult = withContext(Dispatchers.IO) {
-        runCatching {
-            val localId = nextLocalId++
-            sendMessage(A_OPEN, localId, 0, "shell:$command\u0000".toByteArray(Charsets.UTF_8))
-
-            var remoteId = 0
-            val outBuffer = ByteArrayOutputStream()
-
-            while (true) {
-                val msg = readMessage()
-                if (msg.arg1 != localId && msg.command != A_CNXN) continue
-                when (msg.command) {
-                    A_OKAY -> {
-                        if (remoteId == 0) remoteId = msg.arg0
-                    }
-                    A_WRTE -> {
-                        if (msg.data.isNotEmpty()) {
-                            outBuffer.write(msg.data)
-                        }
-                        val ackRemote = if (remoteId != 0) remoteId else msg.arg0
-                        sendMessage(A_OKAY, localId, ackRemote, ByteArray(0))
-                    }
-                    A_CLSE -> {
-                        val closeRemote = if (remoteId != 0) remoteId else msg.arg0
-                        sendMessage(A_CLSE, localId, closeRemote, ByteArray(0))
-                        break
-                    }
-                }
-            }
-            AdbShellResult(command, outBuffer.toString("UTF-8").trim(), true)
-        }.getOrElse { err ->
-            AdbShellResult(command, err.message ?: "Shell execution error", false)
-        }
+        adbManager.runShellCommand(command)
     }
 
     suspend fun applyFullFixAndSecureDevice(
@@ -160,18 +67,18 @@ class AdbTlsClient(private val keyManager: AdbKeyManager) {
         var stepCounter = 0
 
         try {
-            onProgress(FixStepProgress(++stepCounter, totalSteps, "Connecting TLS ADB $host:$port", logs.toList()))
-            connect(host, port).getOrThrow()
-            logs += "Connected to $host:$port over TLS"
+            onProgress(FixStepProgress(++stepCounter, totalSteps, "Connecting Wireless ADB $host:$port", logs.toList()))
+            adbManager.connectDevice(host.trim(), port)
+            logs += "Connected to $host:$port via libadb-android"
 
             val joinedPackages = allPackages.joinToString(",")
             onProgress(FixStepProgress(++stepCounter, totalSteps, "Applying millet_no_restrict whitelist", logs.toList()))
-            val gRes = executeShell("settings put global millet_no_restrict $joinedPackages")
-            val sRes = executeShell("settings put system millet_no_restrict $joinedPackages")
+            val gRes = adbManager.runShellCommand("settings put global millet_no_restrict $joinedPackages")
+            val sRes = adbManager.runShellCommand("settings put system millet_no_restrict $joinedPackages")
             logs += "millet_no_restrict (global/system): ${if (gRes.success && sRes.success) "OK" else "WARN"}"
 
             onProgress(FixStepProgress(++stepCounter, totalSteps, "Granting WRITE_SECURE_SETTINGS to FCM Zero", logs.toList()))
-            val secureRes = executeShell("pm grant $APP_PACKAGE android.permission.WRITE_SECURE_SETTINGS")
+            val secureRes = adbManager.runShellCommand("pm grant $APP_PACKAGE android.permission.WRITE_SECURE_SETTINGS")
             writeSecureGranted = secureRes.success && !secureRes.output.contains("Exception", ignoreCase = true)
             logs += "pm grant WRITE_SECURE_SETTINGS: ${if (writeSecureGranted) "GRANTED" else secureRes.output}"
 
@@ -187,15 +94,18 @@ class AdbTlsClient(private val keyManager: AdbKeyManager) {
                     append("cmd activity set-inactive $pkg false; ")
                     append("am set-standby-bucket $pkg active")
                 }
-                val pkgRes = executeShell(cmdBatch)
+                val pkgRes = adbManager.runShellCommand(cmdBatch)
                 logs += "$pkg -> ${if (pkgRes.success) "Whitelisted & Active" else pkgRes.output}"
             }
 
             onProgress(FixStepProgress(++stepCounter, totalSteps, "Disabling Wireless ADB for Banking/VNeID safety", logs.toList()))
-            val wifiOff = executeShell("settings put global adb_wifi_enabled 0")
-            val adbOff = executeShell("settings put global adb_enabled 0")
-            wirelessDisabled = wifiOff.success || adbOff.success
-            logs += "Security cleanup: adb_wifi_enabled=0, adb_enabled=0 sent"
+            val disableRes = adbManager.runShellCommand(
+                "settings put global adb_enabled 0; settings put global adb_wifi_enabled 0"
+            )
+            // When adbd turns off adb_wifi_enabled, the active ADB socket may close mid-read (EOF/broken pipe)
+            wirelessDisabled = disableRes.success || disableRes.output.contains("closed", ignoreCase = true) ||
+                disableRes.output.contains("EOF", ignoreCase = true)
+            logs += "Security cleanup: adb_wifi_enabled=0, adb_enabled=0 sent & ADB disconnected"
 
             FixExecutionSummary(
                 grantedPackages = allPackages,
@@ -218,56 +128,6 @@ class AdbTlsClient(private val keyManager: AdbKeyManager) {
     }
 
     fun close() {
-        runCatching { input?.close() }
-        runCatching { output?.close() }
-        runCatching { socket?.close() }
-        input = null
-        output = null
-        socket = null
-    }
-
-    private fun sendMessage(command: Int, arg0: Int, arg1: Int, data: ByteArray) {
-        val out = output ?: error("ADB socket not connected")
-        val header = ByteBuffer.allocate(24).order(ByteOrder.LITTLE_ENDIAN)
-        header.putInt(command)
-        header.putInt(arg0)
-        header.putInt(arg1)
-        header.putInt(data.size)
-        header.putInt(crc32(data))
-        header.putInt(command xor -1)
-        synchronized(this) {
-            out.write(header.array())
-            if (data.isNotEmpty()) {
-                out.write(data)
-            }
-            out.flush()
-        }
-    }
-
-    private fun readMessage(): AdbMessage {
-        val inp = input ?: error("ADB socket not connected")
-        val headerBytes = ByteArray(24)
-        inp.readFully(headerBytes)
-        val header = ByteBuffer.wrap(headerBytes).order(ByteOrder.LITTLE_ENDIAN)
-        val command = header.int
-        val arg0 = header.int
-        val arg1 = header.int
-        val length = header.int
-        header.int // crc
-        header.int // magic
-        require(length in 0..MAX_PAYLOAD) { "Invalid ADB payload length: $length" }
-        val data = ByteArray(length)
-        if (length > 0) {
-            inp.readFully(data)
-        }
-        return AdbMessage(command, arg0, arg1, data)
-    }
-
-    private fun crc32(data: ByteArray): Int {
-        var sum = 0
-        for (b in data) {
-            sum += (b.toInt() and 0xFF)
-        }
-        return sum
+        adbManager.safeDisconnect()
     }
 }

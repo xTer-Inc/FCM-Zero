@@ -82,7 +82,10 @@ data class AppStrings(
     val shizukuFallbackButton: String,
     val shizukuReadyLabel: String,
     val shizukuNotRunningToast: String,
-    val shizukuPermissionDeniedToast: String
+    val shizukuPermissionDeniedToast: String,
+    val grantXiaomiPermissionsButton: String,
+    val grantXiaomiPermissionsDesc: String,
+    val xiaomiPermissionsOpenedToast: String
 )
 
 fun getAppStrings(isVietnamese: Boolean): AppStrings = if (isVietnamese) {
@@ -116,7 +119,7 @@ fun getAppStrings(isVietnamese: Boolean): AppStrings = if (isVietnamese) {
         connectPortLabel = "Cổng kết nối",
         pairingCodeLabel = "Mã ghép nối 6 số",
         pairNowButton = "Ghép nối ngay",
-        pairingInProgress = "Đang xác thực SPAKE2 TLS...",
+        pairingInProgress = "Đang xác thực Wireless ADB...",
         pairingSuccessMsg = "Ghép nối thành công! Đã sẵn sàng chạy Fix.",
         closeLabel = "Đóng",
         securityDialogTitle = "Hoàn tất & Bảo mật Banking / VNeID",
@@ -168,7 +171,10 @@ fun getAppStrings(isVietnamese: Boolean): AppStrings = if (isVietnamese) {
         shizukuFallbackButton = "Kết nối qua Shizuku (Dự phòng)",
         shizukuReadyLabel = "Shizuku đang chạy • Cấp quyền 1 chạm",
         shizukuNotRunningToast = "Shizuku chưa chạy. Hãy mở ứng dụng Shizuku và khởi động dịch vụ trước.",
-        shizukuPermissionDeniedToast = "Quyền Shizuku bị từ chối cho FCM Zero."
+        shizukuPermissionDeniedToast = "Quyền Shizuku bị từ chối cho FCM Zero.",
+        grantXiaomiPermissionsButton = "Cấp Full Quyền Hệ Thống (Xiaomi)",
+        grantXiaomiPermissionsDesc = "Mở trình quản lý quyền MIUI/HyperOS (Hiển thị trên màn hình khóa, Cửa sổ nền, Truy cập ứng dụng, Cài đặt hệ thống, Tự khởi chạy).",
+        xiaomiPermissionsOpenedToast = "Hãy bật tất cả quyền đặc biệt để HyperOS không chặn FCM Zero."
     )
 } else {
     AppStrings(
@@ -201,7 +207,7 @@ fun getAppStrings(isVietnamese: Boolean): AppStrings = if (isVietnamese) {
         connectPortLabel = "Connect Port",
         pairingCodeLabel = "6-digit Pairing Code",
         pairNowButton = "Pair Now",
-        pairingInProgress = "Authenticating SPAKE2 TLS...",
+        pairingInProgress = "Authenticating Wireless ADB...",
         pairingSuccessMsg = "Paired successfully! Ready to run Full Fix.",
         closeLabel = "Close",
         securityDialogTitle = "Secured for Banking & VNeID",
@@ -253,6 +259,9 @@ fun getAppStrings(isVietnamese: Boolean): AppStrings = if (isVietnamese) {
         shizukuFallbackButton = "Connect via Shizuku (Backup)",
         shizukuReadyLabel = "Shizuku active • 1-tap zero-error fix",
         shizukuNotRunningToast = "Shizuku service is not running. Start Shizuku first.",
-        shizukuPermissionDeniedToast = "Shizuku permission denied for FCM Zero."
+        shizukuPermissionDeniedToast = "Shizuku permission denied for FCM Zero.",
+        grantXiaomiPermissionsButton = "Grant Full System Permissions (Xiaomi)",
+        grantXiaomiPermissionsDesc = "Opens HyperOS/MIUI Permission Editor (Lock screen display, Background pop-up windows, Installed apps, Modify system settings, Autostart).",
+        xiaomiPermissionsOpenedToast = "Enable all special permissions so HyperOS keeps FCM Zero active."
     )
 }

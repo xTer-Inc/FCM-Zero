@@ -26,7 +26,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -36,6 +38,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.system.SystemProtectionHelper
 import com.example.ui.FcmZeroViewModel
 import com.example.ui.MainTab
 import com.example.ui.components.LiquidGlassBottomBar
@@ -74,10 +77,12 @@ fun FcmZeroApp(viewModel: FcmZeroViewModel) {
     val shizukuStatus by viewModel.shizukuStatus.collectAsStateWithLifecycle()
     val adbBadge by viewModel.adbBadge.collectAsStateWithLifecycle()
     val snapshot by viewModel.protectionSnapshot.collectAsStateWithLifecycle()
+    val shouldRequestStartupXiaomi by viewModel.shouldRequestStartupXiaomiPermissions.collectAsStateWithLifecycle()
 
     val strings = remember(prefs.isVietnamese) { getAppStrings(prefs.isVietnamese) }
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
+    var pendingManualXiaomiEditor by remember { mutableStateOf(false) }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -91,6 +96,26 @@ fun FcmZeroApp(viewModel: FcmZeroViewModel) {
         contract = ActivityResultContracts.RequestPermission()
     ) { _ ->
         viewModel.startNotificationPairingAndOpenDevSettings()
+    }
+
+    val xiaomiBatchPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { _ ->
+        val manual = pendingManualXiaomiEditor
+        pendingManualXiaomiEditor = false
+        if (manual || SystemProtectionHelper.hasAppPermEditor(context)) {
+            viewModel.openXiaomiFullPermissions(fallbackAllowed = manual)
+        } else {
+            viewModel.refreshSnapshot()
+        }
+    }
+
+    LaunchedEffect(shouldRequestStartupXiaomi) {
+        if (shouldRequestStartupXiaomi) {
+            viewModel.consumeStartupXiaomiPermissionPrompt()
+            pendingManualXiaomiEditor = false
+            xiaomiBatchPermissionLauncher.launch(SystemProtectionHelper.getStartupRuntimePermissions())
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -197,6 +222,12 @@ fun FcmZeroApp(viewModel: FcmZeroViewModel) {
                                         }
                                     },
                                     onTogglePreviewDonate = viewModel::setPreviewDonateTab,
+                                    onGrantXiaomiFullPermissions = {
+                                        pendingManualXiaomiEditor = true
+                                        xiaomiBatchPermissionLauncher.launch(
+                                            SystemProtectionHelper.getStartupRuntimePermissions()
+                                        )
+                                    },
                                     onWakeFcmNow = viewModel::wakeFcmNow,
                                     onOpenFcmDiagnostics = viewModel::openFcmDiagnostics
                                 )
