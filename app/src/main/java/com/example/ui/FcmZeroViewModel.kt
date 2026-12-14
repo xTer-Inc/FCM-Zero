@@ -1,0 +1,443 @@
+package com.example.ui
+
+import android.app.Application
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.adb.AdbKeyManager
+import com.example.adb.AdbNsdDiscovery
+import com.example.adb.AdbPairingClient
+import com.example.adb.AdbTlsClient
+import com.example.adb.FixExecutionSummary
+import com.example.adb.FixStepProgress
+import com.example.adb.NsdDiscoveryState
+import com.example.data.PreferencesRepository
+import com.example.data.UserPreferences
+import com.example.service.FcmKeepAliveService
+import com.example.system.DeviceProtectionSnapshot
+import com.example.system.InstalledAppInfo
+import com.example.system.SystemProtectionHelper
+import com.example.worker.ProtectionSyncWorker
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+enum class MainTab {
+    Home, Device, Donate
+}
+
+enum class AdbConnectionBadge {
+    ReadyPaired,
+    DisconnectedSafeForBanking,
+    TapToPair
+}
+
+data class HomeUiState(
+    val apps: List<InstalledAppInfo> = emptyList(),
+    val isLoadingApps: Boolean = true,
+    val searchQuery: String = "",
+    val showSystemApps: Boolean = false,
+    val isPairingSheetOpen: Boolean = false,
+    val manualHost: String = "127.0.0.1",
+    val manualPairingPort: String = "",
+    val manualConnectPort: String = "",
+    val pairingCode: String = "",
+    val isPairingInProgress: Boolean = false,
+    val pairingError: String? = null,
+    val fixProgress: FixStepProgress? = null,
+    val fixSummaryDialog: FixExecutionSummary? = null
+)
+
+class FcmZeroViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val prefsRepo = PreferencesRepository(application)
+    private val keyManager = AdbKeyManager(application)
+    private val nsdDiscovery = AdbNsdDiscovery(application)
+    private val pairingClient = AdbPairingClient(keyManager)
+    private val adbClient = AdbTlsClient(keyManager)
+
+    val isVietnamRegion: Boolean = SystemProtectionHelper.isVietnamRegion()
+
+    val preferences: StateFlow<UserPreferences> = prefsRepo.preferencesFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, UserPreferences())
+
+    val nsdState: StateFlow<NsdDiscoveryState> = nsdDiscovery.state
+
+    private val _currentTab = MutableStateFlow(MainTab.Home)
+    val currentTab: StateFlow<MainTab> = _currentTab.asStateFlow()
+
+    private val _homeState = MutableStateFlow(HomeUiState())
+    val homeState: StateFlow<HomeUiState> = _homeState.asStateFlow()
+
+    private val _protectionSnapshot = MutableStateFlow(
+        DeviceProtectionSnapshot(
+            fcmZeroWhitelisted = false,
+            fcmZeroAutostartGranted = false,
+            autostartCheckSupported = false,
+            selfMaintenanceGranted = false,
+            automaticProtectionEnabled = false,
+            requiredGmsItemsReady = false,
+            persistentNotificationActive = FcmKeepAliveService.isRunning,
+            wirelessAdbCurrentlyOn = false,
+            rawMilletNoRestrict = ""
+        )
+    )
+    val protectionSnapshot: StateFlow<DeviceProtectionSnapshot> = _protectionSnapshot.asStateFlow()
+
+    private val _events = MutableSharedFlow<String>()
+    val events: SharedFlow<String> = _events.asSharedFlow()
+
+    val adbBadge: StateFlow<AdbConnectionBadge> = combine(
+        preferences,
+        nsdState,
+        protectionSnapshot
+    ) { prefs, nsd, snap ->
+        when {
+            nsd.connectEndpoint != null && (prefs.isPaired || snap.wirelessAdbCurrentlyOn) ->
+                AdbConnectionBadge.ReadyPaired
+            !snap.wirelessAdbCurrentlyOn && (prefs.isPaired || snap.selfMaintenanceGranted) ->
+                AdbConnectionBadge.DisconnectedSafeForBanking
+            else -> AdbConnectionBadge.TapToPair
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, AdbConnectionBadge.TapToPair)
+
+    private val milletObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) {
+            refreshSnapshot()
+        }
+    }
+
+    init {
+        loadInstalledApps()
+
+        viewModelScope.launch(Dispatchers.IO) {
+            delay(250)
+            nsdDiscovery.startDiscovery()
+            runCatching {
+                application.contentResolver.registerContentObserver(
+                    Settings.Global.getUriFor("millet_no_restrict"),
+                    false,
+                    milletObserver
+                )
+                application.contentResolver.registerContentObserver(
+                    Settings.Global.getUriFor("adb_wifi_enabled"),
+                    false,
+                    milletObserver
+                )
+            }
+            refreshSnapshot()
+        }
+
+        viewModelScope.launch {
+            nsdDiscovery.state.collect { nsd ->
+                _homeState.update { state ->
+                    var updated = state
+                    nsd.pairingEndpoint?.let { ep ->
+                        updated = updated.copy(
+                            manualHost = ep.host,
+                            manualPairingPort = ep.port.toString()
+                        )
+                    }
+                    nsd.connectEndpoint?.let { ep ->
+                        updated = updated.copy(
+                            manualHost = ep.host,
+                            manualConnectPort = ep.port.toString()
+                        )
+                    }
+                    updated
+                }
+            }
+        }
+
+        viewModelScope.launch {
+            preferences.collect {
+                refreshSnapshot()
+            }
+        }
+    }
+
+    fun selectTab(tab: MainTab) {
+        if (tab == MainTab.Donate && !isVietnamRegion && !preferences.value.previewDonateTab) return
+        _currentTab.value = tab
+        if (tab == MainTab.Device) {
+            refreshSnapshot()
+        }
+    }
+
+    fun toggleLanguage() {
+        viewModelScope.launch {
+            prefsRepo.setVietnamese(!preferences.value.isVietnamese)
+        }
+    }
+
+    fun toggleTheme() {
+        viewModelScope.launch {
+            prefsRepo.setDarkTheme(!preferences.value.isDarkTheme)
+        }
+    }
+
+    fun loadInstalledApps() {
+        viewModelScope.launch {
+            _homeState.update { it.copy(isLoadingApps = true) }
+            val apps = SystemProtectionHelper.getInstalledLaunchableApps(getApplication())
+            _homeState.update { it.copy(apps = apps, isLoadingApps = false) }
+        }
+    }
+
+    fun updateSearchQuery(query: String) {
+        _homeState.update { it.copy(searchQuery = query) }
+    }
+
+    fun toggleShowSystemApps() {
+        _homeState.update { it.copy(showSystemApps = !it.showSystemApps) }
+    }
+
+    fun togglePackageSelection(packageName: String) {
+        viewModelScope.launch {
+            val current = preferences.value.selectedPackages.toMutableSet()
+            if (!current.add(packageName)) {
+                current.remove(packageName)
+            }
+            prefsRepo.setSelectedPackages(current)
+        }
+    }
+
+    fun openPairingSheet() {
+        nsdDiscovery.startDiscovery()
+        _homeState.update { it.copy(isPairingSheetOpen = true, pairingError = null) }
+    }
+
+    fun closePairingSheet() {
+        _homeState.update { it.copy(isPairingSheetOpen = false, pairingError = null) }
+    }
+
+    fun updateManualHost(host: String) {
+        _homeState.update { it.copy(manualHost = host) }
+    }
+
+    fun updateManualPairingPort(port: String) {
+        _homeState.update { it.copy(manualPairingPort = port.filter { ch -> ch.isDigit() }) }
+    }
+
+    fun updateManualConnectPort(port: String) {
+        _homeState.update { it.copy(manualConnectPort = port.filter { ch -> ch.isDigit() }) }
+    }
+
+    fun updatePairingCode(code: String) {
+        _homeState.update { it.copy(pairingCode = code.filter { ch -> ch.isDigit() }.take(6)) }
+    }
+
+    fun pairWirelessAdb() {
+        val state = _homeState.value
+        val host = state.manualHost.trim().ifEmpty {
+            nsdState.value.pairingEndpoint?.host ?: "127.0.0.1"
+        }
+        val port = state.manualPairingPort.toIntOrNull()
+            ?: nsdState.value.pairingEndpoint?.port
+        val code = state.pairingCode.trim()
+
+        if (port == null || port <= 0) {
+            _homeState.update { it.copy(pairingError = "Enter or wait for mDNS pairing port") }
+            return
+        }
+        if (code.length != 6) {
+            _homeState.update { it.copy(pairingError = "Enter 6-digit pairing code") }
+            return
+        }
+
+        viewModelScope.launch {
+            _homeState.update { it.copy(isPairingInProgress = true, pairingError = null) }
+            val result = pairingClient.pair(host, port, code)
+            result.onSuccess {
+                prefsRepo.setPaired(true)
+                val strings = getAppStrings(preferences.value.isVietnamese)
+                _homeState.update {
+                    it.copy(
+                        isPairingInProgress = false,
+                        isPairingSheetOpen = false,
+                        pairingCode = ""
+                    )
+                }
+                _events.emit(strings.pairingSuccessMsg)
+                refreshSnapshot()
+            }.onFailure { err ->
+                _homeState.update {
+                    it.copy(
+                        isPairingInProgress = false,
+                        pairingError = err.message ?: "Pairing failed"
+                    )
+                }
+            }
+        }
+    }
+
+    fun runAutoFullFix() {
+        val connectEndpoint = nsdState.value.connectEndpoint
+        val host = _homeState.value.manualHost.trim().ifEmpty { connectEndpoint?.host ?: "127.0.0.1" }
+        val port = _homeState.value.manualConnectPort.toIntOrNull() ?: connectEndpoint?.port
+
+        if (port == null || port <= 0) {
+            openPairingSheet()
+            return
+        }
+
+        val selected = preferences.value.selectedPackages.toList()
+        viewModelScope.launch {
+            val summary = adbClient.applyFullFixAndSecureDevice(
+                host = host,
+                port = port,
+                selectedPackages = selected,
+                onProgress = { progress ->
+                    _homeState.update { it.copy(fixProgress = progress) }
+                }
+            )
+            if (summary.writeSecureSettingsGranted) {
+                prefsRepo.setAutoProtection(true)
+                ProtectionSyncWorker.schedule(getApplication())
+            }
+            _homeState.update {
+                it.copy(
+                    fixProgress = null,
+                    fixSummaryDialog = summary
+                )
+            }
+            refreshSnapshot()
+        }
+    }
+
+    fun dismissSecurityDialog() {
+        _homeState.update { it.copy(fixSummaryDialog = null) }
+        refreshSnapshot()
+    }
+
+    fun refreshSnapshot() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val prefs = preferences.value
+            _protectionSnapshot.value = SystemProtectionHelper.getProtectionSnapshot(
+                context = getApplication(),
+                autoProtectionEnabled = prefs.autoProtectionEnabled,
+                persistentNotificationActive = FcmKeepAliveService.isRunning || prefs.persistentNotificationEnabled
+            )
+        }
+    }
+
+    fun protectNowFromDeviceTab() {
+        val ctx = getApplication<Application>()
+        if (SystemProtectionHelper.hasWriteSecureSettings(ctx)) {
+            viewModelScope.launch {
+                SystemProtectionHelper.enforceMilletWhitelistLocally(
+                    ctx,
+                    preferences.value.selectedPackages
+                )
+                prefsRepo.setAutoProtection(true)
+                ProtectionSyncWorker.schedule(ctx)
+                if (!SystemProtectionHelper.isBatteryOptimizationIgnored(ctx)) {
+                    SystemProtectionHelper.requestIgnoreBatteryOptimizations(ctx)
+                }
+                refreshSnapshot()
+            }
+        } else {
+            _currentTab.value = MainTab.Home
+            openPairingSheet()
+        }
+    }
+
+    fun setAutoProtectionEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            val ctx = getApplication<Application>()
+            prefsRepo.setAutoProtection(enabled)
+            if (enabled) {
+                SystemProtectionHelper.enforceMilletWhitelistLocally(
+                    ctx,
+                    preferences.value.selectedPackages
+                )
+                ProtectionSyncWorker.schedule(ctx)
+            } else {
+                ProtectionSyncWorker.cancel(ctx)
+            }
+            refreshSnapshot()
+        }
+    }
+
+    fun setPersistentNotificationEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            val ctx = getApplication<Application>()
+            prefsRepo.setPersistentNotification(enabled)
+            if (enabled) {
+                FcmKeepAliveService.start(ctx)
+            } else {
+                FcmKeepAliveService.stop(ctx)
+            }
+            refreshSnapshot()
+        }
+    }
+
+    fun setPreviewDonateTab(enabled: Boolean) {
+        viewModelScope.launch {
+            prefsRepo.setPreviewDonateTab(enabled)
+            if (!enabled && !isVietnamRegion && _currentTab.value == MainTab.Donate) {
+                _currentTab.value = MainTab.Device
+            }
+        }
+    }
+
+    fun wakeFcmNow() {
+        viewModelScope.launch {
+            SystemProtectionHelper.wakeFcmNow(getApplication())
+            val strings = getAppStrings(preferences.value.isVietnamese)
+            _events.emit(strings.fcmWakeSentToast)
+        }
+    }
+
+    fun openFcmDiagnostics() {
+        val opened = SystemProtectionHelper.openFcmDiagnostics(getApplication())
+        if (!opened) {
+            viewModelScope.launch {
+                val strings = getAppStrings(preferences.value.isVietnamese)
+                _events.emit(strings.fcmDiagnosticsMissingToast)
+            }
+        }
+    }
+
+    fun openMiuiAutostart() {
+        SystemProtectionHelper.openMiuiAutostartSettings(getApplication())
+    }
+
+    fun openDeveloperSettings() {
+        SystemProtectionHelper.openDeveloperSettings(getApplication())
+    }
+
+    fun saveDonateQrToGallery() {
+        viewModelScope.launch {
+            val strings = getAppStrings(preferences.value.isVietnamese)
+            SystemProtectionHelper.saveQrToGallery(getApplication())
+                .onSuccess { path ->
+                    _events.emit(strings.qrSavedSuccess(path))
+                }
+                .onFailure {
+                    _events.emit(strings.qrSavedError)
+                }
+        }
+    }
+
+    override fun onCleared() {
+        nsdDiscovery.stopDiscovery()
+        runCatching {
+            getApplication<Application>().contentResolver.unregisterContentObserver(milletObserver)
+        }
+        super.onCleared()
+    }
+}

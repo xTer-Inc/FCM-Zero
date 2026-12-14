@@ -1,0 +1,76 @@
+package com.example.data
+
+import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import java.util.Locale
+
+private val Context.dataStore by preferencesDataStore(name = "fcm_zero_prefs")
+
+data class UserPreferences(
+    val isVietnamese: Boolean = Locale.getDefault().language.equals("vi", ignoreCase = true),
+    val isDarkTheme: Boolean = true,
+    val selectedPackages: Set<String> = emptySet(),
+    val autoProtectionEnabled: Boolean = false,
+    val persistentNotificationEnabled: Boolean = false,
+    val isPaired: Boolean = false,
+    val previewDonateTab: Boolean = false
+)
+
+class PreferencesRepository(private val context: Context) {
+
+    private object Keys {
+        val IS_VIETNAMESE = booleanPreferencesKey("is_vietnamese")
+        val IS_DARK_THEME = booleanPreferencesKey("is_dark_theme")
+        val SELECTED_PACKAGES = stringSetPreferencesKey("selected_packages")
+        val AUTO_PROTECTION = booleanPreferencesKey("auto_protection")
+        val PERSISTENT_NOTIFICATION = booleanPreferencesKey("persistent_notification")
+        val IS_PAIRED = booleanPreferencesKey("is_paired")
+        val PREVIEW_DONATE_TAB = booleanPreferencesKey("preview_donate_tab")
+    }
+
+    val preferencesFlow: Flow<UserPreferences> = context.dataStore.data.map { prefs ->
+        val defaultVi = Locale.getDefault().language.equals("vi", ignoreCase = true)
+        UserPreferences(
+            isVietnamese = prefs[Keys.IS_VIETNAMESE] ?: defaultVi,
+            isDarkTheme = prefs[Keys.IS_DARK_THEME] ?: true,
+            selectedPackages = prefs[Keys.SELECTED_PACKAGES] ?: emptySet(),
+            autoProtectionEnabled = prefs[Keys.AUTO_PROTECTION] ?: false,
+            persistentNotificationEnabled = prefs[Keys.PERSISTENT_NOTIFICATION] ?: false,
+            isPaired = prefs[Keys.IS_PAIRED] ?: false,
+            previewDonateTab = prefs[Keys.PREVIEW_DONATE_TAB] ?: false
+        )
+    }
+
+    suspend fun setVietnamese(isVi: Boolean) {
+        context.dataStore.edit { it[Keys.IS_VIETNAMESE] = isVi }
+    }
+
+    suspend fun setDarkTheme(isDark: Boolean) {
+        context.dataStore.edit { it[Keys.IS_DARK_THEME] = isDark }
+    }
+
+    suspend fun setSelectedPackages(packages: Set<String>) {
+        context.dataStore.edit { it[Keys.SELECTED_PACKAGES] = packages }
+    }
+
+    suspend fun setAutoProtection(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.AUTO_PROTECTION] = enabled }
+    }
+
+    suspend fun setPersistentNotification(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.PERSISTENT_NOTIFICATION] = enabled }
+    }
+
+    suspend fun setPaired(paired: Boolean) {
+        context.dataStore.edit { it[Keys.IS_PAIRED] = paired }
+    }
+
+    suspend fun setPreviewDonateTab(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.PREVIEW_DONATE_TAB] = enabled }
+    }
+}
