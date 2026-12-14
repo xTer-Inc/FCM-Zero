@@ -1,9 +1,12 @@
-name: Build FCM Zero APK
+name: Build & Release FCM Zero APK
 
 on:
   push:
     branches: [ "main" ]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -24,8 +27,15 @@ jobs:
       - name: Build Debug APK
         run: ./gradlew assembleDebug
 
-      - name: Upload APK Artifact
-        uses: actions/upload-artifact@v4
+      - name: Rename APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk FCM-Zero-v1.0.apk
+
+      - name: Create GitHub Release with APK
+        uses: softprops/action-gh-release@v2
         with:
-          name: FCM-Zero-APK
-          path: app/build/outputs/apk/debug/*.apk
+          tag_name: v1.0.${{ github.run_number }}
+          name: FCM Zero v1.0.${{ github.run_number }}
+          body: |
+            Bản phát hành chính thức của **FCM Zero** (Fix trễ thông báo Xiaomi nội địa MIUI / HyperOS).
+            Tải file `FCM-Zero-v1.0.apk` bên dưới và cài đặt trực tiếp lên điện thoại.
+          files: FCM-Zero-v1.0.apk
