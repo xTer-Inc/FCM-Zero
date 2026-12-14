@@ -75,7 +75,10 @@ data class AppStrings(
     val qrSavedError: String,
     val previewDonateTitle: String,
     val previewDonateDesc: String,
-    val copyrightFooter: String
+    val copyrightFooter: String,
+    val notificationPairingButton: String,
+    val notificationPairingHint: String,
+    val notificationPairingStartedToast: String
 )
 
 fun getAppStrings(isVietnamese: Boolean): AppStrings = if (isVietnamese) {
@@ -154,7 +157,10 @@ fun getAppStrings(isVietnamese: Boolean): AppStrings = if (isVietnamese) {
         qrSavedError = "Không thể lưu ảnh QR",
         previewDonateTitle = "Xem thử tab Ủng hộ (Debug)",
         previewDonateDesc = "Bật tạm thời tab Ủng hộ trên thiết bị không đặt vùng Việt Nam.",
-        copyrightFooter = "© 2026 xTer"
+        copyrightFooter = "© 2026 xTer",
+        notificationPairingButton = "Ghép nối qua Thông báo (Shizuku-style)",
+        notificationPairingHint = "Tự bắt cổng mDNS & nhập mã 6 số ngay trên thanh thông báo khi đang ở Tùy chọn nhà phát triển.",
+        notificationPairingStartedToast = "Đã bật thông báo Ghép nối! Hãy vào Gỡ lỗi không dây > Ghép nối bằng mã."
     )
 } else {
     AppStrings(
@@ -232,6 +238,9 @@ fun getAppStrings(isVietnamese: Boolean): AppStrings = if (isVietnamese) {
         qrSavedError = "Failed to save QR image",
         previewDonateTitle = "Preview Donate Tab (Debug)",
         previewDonateDesc = "Temporarily show the Vietnam-locked Donate tab for previewing.",
-        copyrightFooter = "© 2026 xTer"
+        copyrightFooter = "© 2026 xTer",
+        notificationPairingButton = "Pair via Notification (Direct Reply)",
+        notificationPairingHint = "Auto-detects mDNS pairing port so you can enter the 6-digit code in the notification without leaving Developer Options.",
+        notificationPairingStartedToast = "Pairing notification active! Open Wireless Debugging > Pair device with pairing code."
     )
 }

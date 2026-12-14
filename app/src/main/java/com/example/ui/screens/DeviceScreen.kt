@@ -41,8 +41,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
 import com.example.system.DeviceProtectionSnapshot
 import com.example.ui.AppStrings
 import com.example.ui.components.GlowingPillButton
@@ -357,6 +359,19 @@ fun DeviceScreen(
                         }
                     }
                 }
+            }
+
+            item {
+                Text(
+                    text = "FCM Zero v${BuildConfig.VERSION_NAME}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.subtleText.copy(alpha = 0.75f),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp)
+                        .testTag("device_version_footer")
+                )
             }
         }
     }

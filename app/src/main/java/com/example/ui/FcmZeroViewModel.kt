@@ -7,8 +7,8 @@ import android.os.Looper
 import android.provider.Settings
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.adb.AdbDiscoveryCoordinator
 import com.example.adb.AdbKeyManager
-import com.example.adb.AdbNsdDiscovery
 import com.example.adb.AdbPairingClient
 import com.example.adb.AdbTlsClient
 import com.example.adb.FixExecutionSummary
@@ -16,6 +16,7 @@ import com.example.adb.FixStepProgress
 import com.example.adb.NsdDiscoveryState
 import com.example.data.PreferencesRepository
 import com.example.data.UserPreferences
+import com.example.service.AdbPairingNotificationService
 import com.example.service.FcmKeepAliveService
 import com.example.system.DeviceProtectionSnapshot
 import com.example.system.InstalledAppInfo
@@ -65,7 +66,7 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
 
     private val prefsRepo = PreferencesRepository(application)
     private val keyManager = AdbKeyManager(application)
-    private val nsdDiscovery = AdbNsdDiscovery(application)
+    private val nsdDiscovery = AdbDiscoveryCoordinator.getOrCreate(application)
     private val pairingClient = AdbPairingClient(keyManager)
     private val adbClient = AdbTlsClient(keyManager)
 
@@ -143,6 +144,7 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
 
         viewModelScope.launch {
             nsdDiscovery.state.collect { nsd ->
+                AdbDiscoveryCoordinator.updateStateSnapshot(nsd)
                 _homeState.update { state ->
                     var updated = state
                     nsd.pairingEndpoint?.let { ep ->
@@ -420,6 +422,17 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
         SystemProtectionHelper.openDeveloperSettings(getApplication())
     }
 
+    fun startNotificationPairingAndOpenDevSettings() {
+        val ctx = getApplication<Application>()
+        AdbPairingNotificationService.start(ctx)
+        _homeState.update { it.copy(isPairingSheetOpen = false) }
+        SystemProtectionHelper.openDeveloperSettings(ctx)
+        viewModelScope.launch {
+            val strings = getAppStrings(preferences.value.isVietnamese)
+            _events.emit(strings.notificationPairingStartedToast)
+        }
+    }
+
     fun saveDonateQrToGallery() {
         viewModelScope.launch {
             val strings = getAppStrings(preferences.value.isVietnamese)
@@ -434,7 +447,9 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
     }
 
     override fun onCleared() {
-        nsdDiscovery.stopDiscovery()
+        if (!AdbPairingNotificationService.isRunning) {
+            nsdDiscovery.stopDiscovery()
+        }
         runCatching {
             getApplication<Application>().contentResolver.unregisterContentObserver(milletObserver)
         }

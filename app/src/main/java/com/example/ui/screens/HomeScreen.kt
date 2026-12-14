@@ -87,6 +87,7 @@ fun HomeScreen(
     onUpdatePairingCode: (String) -> Unit,
     onPairNow: () -> Unit,
     onOpenDevOptions: () -> Unit,
+    onStartNotificationPairing: () -> Unit,
     onRunAutoFullFix: () -> Unit,
     onDismissSecurityDialog: () -> Unit,
     modifier: Modifier = Modifier
@@ -123,7 +124,8 @@ fun HomeScreen(
                 strings = strings,
                 adbBadge = adbBadge,
                 nsdState = nsdState,
-                onClick = onOpenPairingSheet
+                onClick = onOpenPairingSheet,
+                onStartNotificationPairing = onStartNotificationPairing
             )
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -312,7 +314,8 @@ fun HomeScreen(
             onUpdateConnectPort = onUpdateConnectPort,
             onUpdatePairingCode = onUpdatePairingCode,
             onPairNow = onPairNow,
-            onOpenDevOptions = onOpenDevOptions
+            onOpenDevOptions = onOpenDevOptions,
+            onStartNotificationPairing = onStartNotificationPairing
         )
     }
 
@@ -334,7 +337,8 @@ private fun AdbStatusCard(
     strings: AppStrings,
     adbBadge: AdbConnectionBadge,
     nsdState: NsdDiscoveryState,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onStartNotificationPairing: () -> Unit
 ) {
     val palette = LocalLiquidPalette.current
     val (badgeLabel, subtitle, statusColor, icon) = when (adbBadge) {
@@ -365,52 +369,80 @@ private fun AdbStatusCard(
             .fillMaxWidth()
             .testTag("adb_status_card")
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(46.dp)
-                    .clip(CircleShape)
-                    .background(statusColor.copy(alpha = 0.18f))
-                    .border(1.dp, statusColor.copy(alpha = 0.65f), CircleShape),
-                contentAlignment = Alignment.Center
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = badgeLabel,
-                    tint = statusColor,
-                    modifier = Modifier.size(24.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(CircleShape)
+                        .background(statusColor.copy(alpha = 0.18f))
+                        .border(1.dp, statusColor.copy(alpha = 0.65f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = badgeLabel,
+                        tint = statusColor,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = badgeLabel,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = statusColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.subtleText,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    nsdState.connectEndpoint?.let { ep ->
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "mDNS: ${ep.host}:${ep.port}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.accentCyan
+                        )
+                    }
+                }
             }
 
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = badgeLabel,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = statusColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.subtleText,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                nsdState.connectEndpoint?.let { ep ->
-                    Spacer(modifier = Modifier.height(4.dp))
+            if (adbBadge != AdbConnectionBadge.ReadyPaired) {
+                OutlinedButton(
+                    onClick = onStartNotificationPairing,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("start_notification_pairing_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.WifiTethering,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "mDNS: ${ep.host}:${ep.port}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.accentCyan
+                        text = strings.notificationPairingButton,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -505,7 +537,8 @@ private fun WirelessPairingDialog(
     onUpdateConnectPort: (String) -> Unit,
     onUpdatePairingCode: (String) -> Unit,
     onPairNow: () -> Unit,
-    onOpenDevOptions: () -> Unit
+    onOpenDevOptions: () -> Unit,
+    onStartNotificationPairing: () -> Unit
 ) {
     val palette = LocalLiquidPalette.current
     AlertDialog(
@@ -525,6 +558,23 @@ private fun WirelessPairingDialog(
                     text = strings.pairingDialogSubtitle,
                     style = MaterialTheme.typography.bodyMedium,
                     color = palette.subtleText
+                )
+
+                Button(
+                    onClick = onStartNotificationPairing,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("notification_pairing_dev_button")
+                ) {
+                    Icon(Icons.Filled.WifiTethering, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(strings.notificationPairingButton)
+                }
+
+                Text(
+                    text = strings.notificationPairingHint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.accentCyan
                 )
 
                 OutlinedButton(

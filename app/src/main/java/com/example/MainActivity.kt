@@ -86,6 +86,12 @@ fun FcmZeroApp(viewModel: FcmZeroViewModel) {
         }
     }
 
+    val pairingNotificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { _ ->
+        viewModel.startNotificationPairingAndOpenDevSettings()
+    }
+
     LaunchedEffect(Unit) {
         viewModel.events.collect { message ->
             snackbarHostState.showSnackbar(message)
@@ -143,6 +149,23 @@ fun FcmZeroApp(viewModel: FcmZeroViewModel) {
                                     onUpdatePairingCode = viewModel::updatePairingCode,
                                     onPairNow = viewModel::pairWirelessAdb,
                                     onOpenDevOptions = viewModel::openDeveloperSettings,
+                                    onStartNotificationPairing = {
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                            val granted = ContextCompat.checkSelfPermission(
+                                                context,
+                                                Manifest.permission.POST_NOTIFICATIONS
+                                            ) == PackageManager.PERMISSION_GRANTED
+                                            if (granted) {
+                                                viewModel.startNotificationPairingAndOpenDevSettings()
+                                            } else {
+                                                pairingNotificationPermissionLauncher.launch(
+                                                    Manifest.permission.POST_NOTIFICATIONS
+                                                )
+                                            }
+                                        } else {
+                                            viewModel.startNotificationPairingAndOpenDevSettings()
+                                        }
+                                    },
                                     onRunAutoFullFix = viewModel::runAutoFullFix,
                                     onDismissSecurityDialog = viewModel::dismissSecurityDialog
                                 )

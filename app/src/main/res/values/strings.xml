@@ -4,4 +4,14 @@
     <string name="notification_channel_keepalive_desc">Persistent service maintaining HyperOS/MIUI FCM whitelist and GMS heartbeat.</string>
     <string name="notification_keepalive_title">FCM Zero Protection Active</string>
     <string name="notification_keepalive_text">Monitoring millet_no_restrict and keeping GMS push channel awake.</string>
+    <string name="notification_channel_pairing">Wireless ADB Pairing</string>
+    <string name="notification_channel_pairing_desc">Interactive Direct-Reply notification for Wireless Debugging pairing without leaving Developer Options.</string>
+    <string name="notification_pairing_action_label">Nhập mã ghép nối (Enter Pairing Code)</string>
+    <string name="notification_pairing_searching_title">Đang tìm dịch vụ Ghép nối Wireless ADB...</string>
+    <string name="notification_pairing_searching_text">Mở Tùy chọn nhà phát triển &gt; Gỡ lỗi không dây &gt; Ghép nối bằng mã (hoặc nhập: port code).</string>
+    <string name="notification_pairing_found_title">Tìm thấy cổng ghép nối: %1$d</string>
+    <string name="notification_pairing_found_text">Nhập mã 6 số vào nút trả lời bên dưới (hoặc nhập port code nếu đổi cổng).</string>
+    <string name="notification_pairing_connected_title">Đã kết nối Wireless ADB! Quay lại FCM Zero để Fix</string>
+    <string name="notification_pairing_connected_text">Đã ghép nối và kết nối tới %1$s:%2$d. Chạm để quay lại FCM Zero.</string>
+    <string name="notification_pairing_stop">Dừng / Stop</string>
 </resources>
