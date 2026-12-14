@@ -31,16 +31,16 @@ jobs:
         run: ./gradlew assembleDebug
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk FCM-Zero-v1.2.0.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk FCM-Zero-v1.2.1.apk
 
       - name: Create GitHub Release with APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.2.0.${{ github.run_number }}
-          name: FCM Zero v1.2.0 (Build ${{ github.run_number }})
+          tag_name: v1.2.1.${{ github.run_number }}
+          name: FCM Zero v1.2.1 (Build ${{ github.run_number }})
           body: |
-            ### Có gì mới trong FCM Zero v1.2.0:
-            - **Hộp thoại xin Full Quyền HyperOS/MIUI ngay khi mở app:** Tự động kích hoạt bảng xin cấp đồng loạt quyền hệ thống Xiaomi (Hiển thị trên màn hình khóa, Mở cửa sổ mới khi chạy nền, Truy cập danh sách ứng dụng, Sửa cài đặt hệ thống...) giống hệt FCM Guard.
-            - **Thay thế lõi ghép nối Wireless ADB bằng thư viện chuẩn `libadb-android`:** Khắc phục triệt để lỗi `BAD_DECRYPT` trên Android 14–17.
-            - **Hỗ trợ dự phòng Shizuku 1 chạm & Tự tắt Gỡ lỗi không dây:** An toàn tuyệt đối cho Ngân hàng và VNeID.
-          files: FCM-Zero-v1.2.0.apk
+            ### Có gì mới trong FCM Zero v1.2.1:
+            - **Sửa chính xác khóa hệ thống `MILLET_NO_RESTRICT_APP` (bảng `Settings.System`):** Đọc đầy đủ toàn bộ các gói `com.*` đang có sẵn trong máy mà không làm mất danh sách cũ, tự động gộp thêm GMS và các app được chọn.
+            - **Tự động ghi danh sách trắng không cần ADB/Root:** Chỉ cần cấp quyền *Sửa cài đặt hệ thống (Modify system settings)* cho FCM Zero là ứng dụng có thể tự ghi và duy trì `MILLET_NO_RESTRICT_APP` 24/7.
+            - **Sửa lỗi đè chữ chân trang `© 2026 xTer`** ở cuối giao diện.
+          files: FCM-Zero-v1.2.1.apk
