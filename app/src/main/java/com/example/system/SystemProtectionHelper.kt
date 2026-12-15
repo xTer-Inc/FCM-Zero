@@ -367,13 +367,17 @@ object SystemProtectionHelper {
         return bitmap.asImageBitmap()
     }
 
+    val FCM_HEARTBEAT_ACTIONS = listOf(
+        "com.google.android.intent.action.GTALK_HEARTBEAT",
+        "com.google.android.intent.action.MCS_MCS_CONNECTION_SERVICE",
+        "com.google.android.intent.action.MCS_MCS_CONNECTION_SERVICE_STARTED",
+        "com.google.android.gms.gcm.ACTION_CHECK_QUEUE",
+        "com.google.android.c2dm.intent.REGISTER"
+    )
+
     fun wakeFcmNow(context: Context): Int {
-        val actions = listOf(
-            "com.google.android.intent.action.GTALK_HEARTBEAT",
-            "com.google.android.intent.action.MCS_MCS_CONNECTION_SERVICE_STARTED"
-        )
         var sentCount = 0
-        actions.forEach { action ->
+        FCM_HEARTBEAT_ACTIONS.forEach { action ->
             runCatching {
                 context.sendBroadcast(Intent(action).apply {
                     setPackage(GMS_PACKAGE)
@@ -385,6 +389,27 @@ object SystemProtectionHelper {
             }
         }
         return sentCount
+    }
+
+    fun isGmsInstalled(context: Context): Boolean =
+        runCatching {
+            context.packageManager.getPackageInfo(GMS_PACKAGE, 0) != null
+        }.getOrDefault(false)
+
+    fun checkGmsConnectionStatus(context: Context): Map<String, Boolean> {
+        val pm = context.packageManager
+        val gms = runCatching { pm.getPackageInfo(GMS_PACKAGE, 0) != null }.getOrDefault(false)
+        val gsf = runCatching { pm.getPackageInfo("com.google.android.gsf", 0) != null }.getOrDefault(false)
+        val currentMillet = readMilletNoRestrict(context)
+        val packages = parseMilletPackages(currentMillet)
+        val gmsWhitelisted = packages.contains(GMS_PACKAGE)
+        val gsfWhitelisted = packages.contains("com.google.android.gsf")
+        return mapOf(
+            "gms_installed" to gms,
+            "gsf_installed" to gsf,
+            "gms_whitelisted" to gmsWhitelisted,
+            "gsf_whitelisted" to gsfWhitelisted
+        )
     }
 
     fun openFcmDiagnostics(context: Context): Boolean {

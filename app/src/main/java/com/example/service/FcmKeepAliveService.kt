@@ -158,6 +158,11 @@ class FcmKeepAliveService : Service() {
                 observer
             )
             contentResolver.registerContentObserver(
+                Settings.System.getUriFor("system_locales"),
+                false,
+                observer
+            )
+            contentResolver.registerContentObserver(
                 Settings.Global.getUriFor(SystemProtectionHelper.LEGACY_MILLET_KEY),
                 false,
                 observer
@@ -177,6 +182,7 @@ class FcmKeepAliveService : Service() {
                 applicationContext,
                 prefs.selectedPackages
             )
+            SystemProtectionHelper.wakeFcmNow(applicationContext)
         }
     }
 

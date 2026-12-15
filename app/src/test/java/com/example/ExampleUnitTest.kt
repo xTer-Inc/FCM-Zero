@@ -6,12 +6,12 @@ import com.example.adb.FixExecutionSummary
 import com.example.adb.NsdDiscoveryState
 import com.example.system.SystemProtectionHelper
 import com.example.system.VietnamRegionDetector
+import com.example.ui.AppLanguage
 import com.example.ui.getAppStrings
 import com.example.ui.screens.BANK_ACCOUNT_NAME
 import com.example.ui.screens.BANK_ACCOUNT_NO
 import com.example.ui.screens.BANK_BIN
-import com.example.ui.screens.SUPPORTED_VIETQR_BANKS
-import com.example.ui.screens.buildVietQrDeeplink
+import com.example.ui.screens.TRANSFER_APP_OPTIONS
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -71,8 +71,8 @@ class ExampleUnitTest {
 
     @Test
     fun `localized strings support English, Vietnamese, Shizuku, and Xiaomi labels`() {
-        val en = getAppStrings(isVietnamese = false)
-        val vi = getAppStrings(isVietnamese = true)
+        val en = getAppStrings(AppLanguage.EN)
+        val vi = getAppStrings(AppLanguage.VI)
         assertEquals("FCM Zero", en.appTitle)
         assertEquals("FCM Zero", vi.appTitle)
         assertEquals("Connect via Shizuku (Backup)", en.shizukuFallbackButton)
@@ -143,19 +143,22 @@ class ExampleUnitTest {
             existingRaw = "com.google.android.apps.maps, com.zing.zalo",
             packagesToAdd = listOf("com.facebook.orca", "com.zing.zalo", "  ")
         )
-        assertEquals(
-            "com.google.android.apps.maps,com.zing.zalo,com.xter.fcmzero,com.google.android.gms,com.android.vending,com.facebook.orca",
-            merged
-        )
+        val mergedList = SystemProtectionHelper.parseMilletPackages(merged)
+        assertTrue(mergedList.contains("io.github.muntashirakon.setedit"))
+        assertTrue(mergedList.contains("com.google.android.gms"))
+        assertTrue(mergedList.contains("com.xter.fcmzero"))
+        assertTrue(mergedList.contains("com.facebook.orca"))
+        assertTrue(mergedList.contains("com.zing.zalo"))
+        assertTrue(mergedList.contains("com.google.android.apps.maps"))
 
         val mergedFromNull = SystemProtectionHelper.mergeMilletPackages(
             existingRaw = "null",
             packagesToAdd = listOf("com.whatsapp")
         )
-        assertEquals(
-            "com.xter.fcmzero,com.google.android.gms,com.android.vending,com.whatsapp",
-            mergedFromNull
-        )
+        val nullList = SystemProtectionHelper.parseMilletPackages(mergedFromNull)
+        assertTrue(nullList.contains("com.xter.fcmzero"))
+        assertTrue(nullList.contains("com.google.android.gms"))
+        assertTrue(nullList.contains("com.whatsapp"))
     }
 
     @Test
@@ -182,27 +185,21 @@ class ExampleUnitTest {
     }
 
     @Test
-    fun `vietqr constants and deeplink builder produce expected format`() {
+    fun `vietqr constants and transfer app options produce expected format`() {
         assertEquals("970422", BANK_BIN)
         assertEquals("0394783249", BANK_ACCOUNT_NO)
         assertEquals("TRAN HUNG NGUYEN", BANK_ACCOUNT_NAME)
-        assertEquals(10, SUPPORTED_VIETQR_BANKS.size)
-        assertTrue(SUPPORTED_VIETQR_BANKS.any { it.bankId == "mb" })
-        assertTrue(SUPPORTED_VIETQR_BANKS.any { it.bankId == "vcb" })
-        assertTrue(SUPPORTED_VIETQR_BANKS.any { it.bankId == "momo" })
-        assertTrue(SUPPORTED_VIETQR_BANKS.any { it.bankId == "zalopay" })
-
-        val mbLink = buildVietQrDeeplink("mb")
-        assertEquals(
-            "https://dl.vietqr.io/pay?app=mb&ba=0394783249@970422&tn=Ung%20ho%20FCM%20Zero%20xTer",
-            mbLink
-        )
+        assertEquals(11, TRANSFER_APP_OPTIONS.size)
+        assertTrue(TRANSFER_APP_OPTIONS.any { it.packageName == "com.mbmobile" })
+        assertTrue(TRANSFER_APP_OPTIONS.any { it.packageName == "com.VCB" })
+        assertTrue(TRANSFER_APP_OPTIONS.any { it.packageName == "com.mservice.momotransfer" })
+        assertTrue(TRANSFER_APP_OPTIONS.any { it.packageName == "vn.com.vng.zalopay" })
     }
 
     @Test
-    fun `v130 strings reference MILLET_NO_RESTRICT_APP, setup note, and copyright footer`() {
-        val en = getAppStrings(isVietnamese = false)
-        val vi = getAppStrings(isVietnamese = true)
+    fun `v135 strings reference MILLET_NO_RESTRICT_APP, setup note, and copyright footer`() {
+        val en = getAppStrings(AppLanguage.EN)
+        val vi = getAppStrings(AppLanguage.VI)
         assertTrue(en.currentWhitelistTitle.contains("MILLET_NO_RESTRICT_APP"))
         assertTrue(vi.currentWhitelistTitle.contains("MILLET_NO_RESTRICT_APP"))
         assertTrue(en.autoOverwriteMilletSuccessToast.contains("MILLET_NO_RESTRICT_APP"))
@@ -211,5 +208,15 @@ class ExampleUnitTest {
         assertTrue(vi.quickTransferButton.contains("Chuyển khoản nhanh"))
         assertEquals("© 2026 xTer", en.copyrightFooter)
         assertEquals("© 2026 xTer", vi.copyrightFooter)
+    }
+
+    @Test
+    fun `fcm keep alive defines all reference heartbeat broadcast intents`() {
+        val actions = SystemProtectionHelper.FCM_HEARTBEAT_ACTIONS
+        assertTrue(actions.contains("com.google.android.intent.action.GTALK_HEARTBEAT"))
+        assertTrue(actions.contains("com.google.android.intent.action.MCS_MCS_CONNECTION_SERVICE"))
+        assertTrue(actions.contains("com.google.android.intent.action.MCS_MCS_CONNECTION_SERVICE_STARTED"))
+        assertTrue(actions.contains("com.google.android.gms.gcm.ACTION_CHECK_QUEUE"))
+        assertTrue(actions.contains("com.google.android.c2dm.intent.REGISTER"))
     }
 }

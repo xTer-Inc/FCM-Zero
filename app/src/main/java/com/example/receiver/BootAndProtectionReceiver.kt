@@ -32,6 +32,7 @@ class BootAndProtectionReceiver : BroadcastReceiver() {
                             appCtx,
                             prefs.selectedPackages
                         )
+                        SystemProtectionHelper.wakeFcmNow(appCtx)
                         if (action != Intent.ACTION_USER_PRESENT) {
                             ProtectionSyncWorker.schedule(appCtx)
                         }

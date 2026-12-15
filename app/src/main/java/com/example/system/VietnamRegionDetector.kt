@@ -93,7 +93,7 @@ object VietnamRegionDetector {
                 requestMethod = "GET"
                 connectTimeout = 4000
                 readTimeout = 4000
-                setRequestProperty("User-Agent", "FCM-Zero/1.3.0")
+                setRequestProperty("User-Agent", "FCM-Zero/1.3.5")
             }
             try {
                 if (connection.responseCode in 200..299) {
