@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">FCM Zero</string>
+    <string name="notification_channel_keepalive">FCM 상시 연결 보호</string>
+    <string name="notification_channel_keepalive_desc">HyperOS/MIUI 화이트리스트와 GMS 하트비트를 유지하는 경량 서비스입니다.</string>
+    <string name="notification_keepalive_title">FCM Zero 보호 활성화됨</string>
+    <string name="notification_keepalive_text">MILLET_NO_RESTRICT_APP 모니터링 및 GMS 푸시 채널 유지 중.</string>
+</resources>

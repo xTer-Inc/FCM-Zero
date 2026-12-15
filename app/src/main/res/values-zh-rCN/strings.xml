@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">FCM Zero</string>
+    <string name="notification_channel_keepalive">FCM 常驻保护</string>
+    <string name="notification_channel_keepalive_desc">用于维护 HyperOS/MIUI 白名单与 GMS 心跳的轻量服务。</string>
+    <string name="notification_keepalive_title">FCM Zero 保护已启用</string>
+    <string name="notification_keepalive_text">正在监控 MILLET_NO_RESTRICT_APP 并保持 GMS 推送连接。</string>
+</resources>

@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">FCM Zero</string>
+    <string name="notification_channel_keepalive">Protección FCM continua</string>
+    <string name="notification_channel_keepalive_desc">Servicio ligero que mantiene la lista blanca HyperOS/MIUI y el latido GMS.</string>
+    <string name="notification_keepalive_title">Protección FCM Zero activa</string>
+    <string name="notification_keepalive_text">Supervisando MILLET_NO_RESTRICT_APP y manteniendo el canal push GMS activo.</string>
+</resources>

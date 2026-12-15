@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">FCM Zero</string>
+    <string name="notification_channel_keepalive">Непрерывная защита FCM</string>
+    <string name="notification_channel_keepalive_desc">Лёгкий сервис для поддержания белого списка HyperOS/MIUI и сигнала GMS.</string>
+    <string name="notification_keepalive_title">Защита FCM Zero активна</string>
+    <string name="notification_keepalive_text">Отслеживание MILLET_NO_RESTRICT_APP и поддержание push-канала GMS.</string>
+</resources>

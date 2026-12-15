@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">FCM Zero</string>
+    <string name="notification_channel_keepalive">FCM キープアライブ保護</string>
+    <string name="notification_channel_keepalive_desc">HyperOS/MIUI ホワイトリストと GMS ハートビートを維持する軽量サービス。</string>
+    <string name="notification_keepalive_title">FCM Zero 保護が有効です</string>
+    <string name="notification_keepalive_text">MILLET_NO_RESTRICT_APP を監視し GMS プッシュ接続を維持しています。</string>
+</resources>

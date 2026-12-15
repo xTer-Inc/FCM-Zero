@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">FCM Zero</string>
+    <string name="notification_channel_keepalive">Protection FCM continue</string>
+    <string name="notification_channel_keepalive_desc">Service léger maintenant la liste blanche HyperOS/MIUI et le signal GMS.</string>
+    <string name="notification_keepalive_title">Protection FCM Zero active</string>
+    <string name="notification_keepalive_text">Surveillance de MILLET_NO_RESTRICT_APP et maintien du canal push GMS.</string>
+</resources>

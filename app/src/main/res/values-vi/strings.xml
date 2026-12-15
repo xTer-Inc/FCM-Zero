@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">FCM Zero</string>
+    <string name="notification_channel_keepalive">Bảo vệ FCM liên tục</string>
+    <string name="notification_channel_keepalive_desc">Dịch vụ nhẹ duy trì danh sách trắng HyperOS/MIUI và nhịp tim GMS.</string>
+    <string name="notification_keepalive_title">FCM Zero đang bảo vệ</string>
+    <string name="notification_keepalive_text">Đang theo dõi MILLET_NO_RESTRICT_APP và giữ kết nối đẩy GMS.</string>
+</resources>
