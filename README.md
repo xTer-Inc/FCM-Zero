@@ -57,7 +57,7 @@
 ---
 
 ### 🙏 Credits & License
-* **Core Concept & Architecture Inspiration:** Inspired by **FCM Guard**, **HHTool** & **SetEdit**.
+* **Core Concept & Architecture Inspiration:** Inspired by **FCM Guard** & **SetEdit**.
 * **UI Design & Development:** Created by **xTer**.
 
 <div align="center">
