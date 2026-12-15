@@ -17,21 +17,27 @@ class BootAndProtectionReceiver : BroadcastReceiver() {
         val action = intent?.action ?: return
         if (action == Intent.ACTION_BOOT_COMPLETED ||
             action == Intent.ACTION_LOCKED_BOOT_COMPLETED ||
+            action == Intent.ACTION_USER_PRESENT ||
             action == Intent.ACTION_MY_PACKAGE_REPLACED
         ) {
             val pendingResult = goAsync()
             CoroutineScope(Dispatchers.IO).launch {
                 try {
-                    val prefs = PreferencesRepository(context.applicationContext).preferencesFlow.first()
-                    if (prefs.autoProtectionEnabled) {
+                    val appCtx = context.applicationContext
+                    val prefs = PreferencesRepository(appCtx).preferencesFlow.first()
+                    val readyForAutoMaintain = SystemProtectionHelper.isBatteryOptimizationIgnored(appCtx) &&
+                        SystemProtectionHelper.hasWriteSettings(appCtx)
+                    if (prefs.autoProtectionEnabled || readyForAutoMaintain) {
                         SystemProtectionHelper.enforceMilletWhitelistLocally(
-                            context.applicationContext,
+                            appCtx,
                             prefs.selectedPackages
                         )
-                        ProtectionSyncWorker.schedule(context.applicationContext)
+                        if (action != Intent.ACTION_USER_PRESENT) {
+                            ProtectionSyncWorker.schedule(appCtx)
+                        }
                     }
-                    if (prefs.persistentNotificationEnabled) {
-                        FcmKeepAliveService.start(context.applicationContext)
+                    if (prefs.persistentNotificationEnabled && action != Intent.ACTION_USER_PRESENT) {
+                        FcmKeepAliveService.start(appCtx)
                     }
                 } finally {
                     pendingResult.finish()

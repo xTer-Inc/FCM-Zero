@@ -43,6 +43,8 @@ data class DeviceProtectionSnapshot(
     val fcmZeroAutostartGranted: Boolean,
     val autostartCheckSupported: Boolean,
     val selfMaintenanceGranted: Boolean,
+    val writeSettingsGranted: Boolean,
+    val batteryOptimizationIgnored: Boolean,
     val automaticProtectionEnabled: Boolean,
     val requiredGmsItemsReady: Boolean,
     val persistentNotificationActive: Boolean,
@@ -51,6 +53,9 @@ data class DeviceProtectionSnapshot(
 ) {
     val isOverallProtected: Boolean
         get() = fcmZeroWhitelisted && selfMaintenanceGranted && requiredGmsItemsReady
+
+    val needsFirstLaunchSetup: Boolean
+        get() = !writeSettingsGranted || !batteryOptimizationIgnored
 }
 
 object SystemProtectionHelper {
@@ -156,26 +161,7 @@ object SystemProtectionHelper {
         return false
     }
 
-    fun isVietnamRegion(): Boolean {
-        val candidates = mutableListOf<Locale>()
-        candidates.add(Locale.getDefault())
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            val localeList = Resources.getSystem().configuration.locales
-            for (i in 0 until localeList.size()) {
-                localeList.get(i)?.let { candidates.add(it) }
-            }
-        } else {
-            @Suppress("DEPRECATION")
-            Resources.getSystem().configuration.locale?.let { candidates.add(it) }
-        }
-
-        return candidates.any { loc ->
-            val tag = loc.toLanguageTag().lowercase(Locale.ROOT)
-            val country = loc.country.uppercase(Locale.ROOT)
-            val language = loc.language.lowercase(Locale.ROOT)
-            country == "VN" || language == "vi" || tag == "vi-vn" || tag.endsWith("-vn")
-        }
-    }
+    fun isVietnamRegion(): Boolean = VietnamRegionDetector.isVietnamLocale()
 
     fun hasWriteSecureSettings(context: Context): Boolean =
         ContextCompat.checkSelfPermission(
@@ -222,7 +208,16 @@ object SystemProtectionHelper {
         if (!writeSettingsGranted && !writeSecureGranted) return false
 
         val cr = context.contentResolver
-        val merged = mergeMilletPackages(readMilletNoRestrict(context), selectedPackages)
+        val currentSystemRaw = runCatching { Settings.System.getString(cr, MILLET_KEY) }.getOrNull().orEmpty()
+        val existingRaw = if (!currentSystemRaw.isNullOrBlank() && !currentSystemRaw.equals("null", ignoreCase = true)) {
+            currentSystemRaw
+        } else {
+            readMilletNoRestrict(context)
+        }
+        val merged = mergeMilletPackages(existingRaw, selectedPackages)
+        if (currentSystemRaw == merged) {
+            return true
+        }
 
         var systemOk = false
         if (writeSettingsGranted) {
@@ -273,9 +268,11 @@ object SystemProtectionHelper {
     ): DeviceProtectionSnapshot {
         val rawMillet = readMilletNoRestrict(context)
         val entries = parseMilletPackages(rawMillet).toSet()
-        val fcmZeroWhitelisted = isBatteryOptimizationIgnored(context) || entries.contains(APP_PACKAGE)
+        val batteryIgnored = isBatteryOptimizationIgnored(context)
+        val writeSettings = hasWriteSettings(context)
+        val fcmZeroWhitelisted = batteryIgnored || entries.contains(APP_PACKAGE)
         val (autostartSupported, autostartGranted) = checkMiuiAutostart(context)
-        val selfMaint = canSelfMaintainWhitelist(context)
+        val selfMaint = writeSettings || hasWriteSecureSettings(context)
         val gmsReady = entries.contains(GMS_PACKAGE) && entries.contains(VENDING_PACKAGE)
         val wirelessOn = isWirelessAdbEnabled(context)
 
@@ -284,6 +281,8 @@ object SystemProtectionHelper {
             fcmZeroAutostartGranted = autostartGranted,
             autostartCheckSupported = autostartSupported,
             selfMaintenanceGranted = selfMaint,
+            writeSettingsGranted = writeSettings,
+            batteryOptimizationIgnored = batteryIgnored,
             automaticProtectionEnabled = autoProtectionEnabled,
             requiredGmsItemsReady = gmsReady,
             persistentNotificationActive = persistentNotificationActive,

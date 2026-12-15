@@ -86,7 +86,22 @@ data class AppStrings(
     val grantXiaomiPermissionsButton: String,
     val grantXiaomiPermissionsDesc: String,
     val xiaomiPermissionsOpenedToast: String,
-    val protectNowSuccessToast: String
+    val protectNowSuccessToast: String,
+    val setupCardTitle: String,
+    val setupCardSubtitle: String,
+    val setupBatteryStepLabel: String,
+    val setupWriteSettingsStepLabel: String,
+    val setupBatteryButton: String,
+    val setupWriteSettingsButton: String,
+    val setupOpenXiaomiEditorButton: String,
+    val setupRestrictedNote: String,
+    val autoOverwriteMilletSuccessToast: String,
+    val quickTransferButton: String,
+    val bankSelectorTitle: String,
+    val bankSelectorSubtitle: String,
+    val accountInfoBanner: String,
+    val copiedAccountToast: String,
+    val openBankAppErrorToast: String
 )
 
 fun getAppStrings(isVietnamese: Boolean): AppStrings = if (isVietnamese) {
@@ -176,7 +191,22 @@ fun getAppStrings(isVietnamese: Boolean): AppStrings = if (isVietnamese) {
         grantXiaomiPermissionsButton = "Cấp Full Quyền Hệ Thống (Xiaomi)",
         grantXiaomiPermissionsDesc = "Yêu cầu quyền danh sách app, Sửa cài đặt hệ thống (WRITE_SETTINGS) và mở trình quản lý quyền HyperOS/MIUI.",
         xiaomiPermissionsOpenedToast = "Hãy bật tất cả quyền đặc biệt để HyperOS không chặn FCM Zero.",
-        protectNowSuccessToast = "Đã bảo toàn danh sách cũ & bổ sung GMS vào MILLET_NO_RESTRICT_APP!"
+        protectNowSuccessToast = "Đã bảo toàn danh sách cũ & bổ sung GMS vào MILLET_NO_RESTRICT_APP!",
+        setupCardTitle = "Thiết lập nhanh lần đầu (HyperOS / MIUI)",
+        setupCardSubtitle = "Bật 2 quyền dưới đây để FCM Zero tự động ghi đè MILLET_NO_RESTRICT_APP ngay khi quay lại app.",
+        setupBatteryStepLabel = "Chạy nền không giới hạn",
+        setupWriteSettingsStepLabel = "Sửa cài đặt hệ thống (WRITE_SETTINGS)",
+        setupBatteryButton = "1. Cho phép chạy nền không giới hạn",
+        setupWriteSettingsButton = "2. Cấp WRITE_SETTINGS & Quyền Xiaomi",
+        setupOpenXiaomiEditorButton = "Mở Quyền Xiaomi (APP_PERM_EDITOR)",
+        setupRestrictedNote = "Nếu công tắc bị mờ trên HyperOS, nhấn giữ icon FCM Zero -> Thông tin ứng dụng -> 3 chấm góc phải -> Cho phép cài đặt bị hạn chế",
+        autoOverwriteMilletSuccessToast = "Đã tự động gộp GMS & bảo toàn app cũ vào MILLET_NO_RESTRICT_APP!",
+        quickTransferButton = "Chuyển khoản nhanh (Mở App Ngân hàng)",
+        bankSelectorTitle = "Chọn App Ngân hàng / Ví",
+        bankSelectorSubtitle = "Mở thẳng màn hình chuyển khoản VietQR (MB Bank • 0394783249 • TRAN HUNG NGUYEN) — bạn chỉ cần nhập số tiền.",
+        accountInfoBanner = "MB Bank • 0394783249 • TRAN HUNG NGUYEN",
+        copiedAccountToast = "Đã sao chép STK 0394783249!",
+        openBankAppErrorToast = "Không thể mở app ngân hàng qua liên kết VietQR."
     )
 } else {
     AppStrings(
@@ -253,7 +283,7 @@ fun getAppStrings(isVietnamese: Boolean): AppStrings = if (isVietnamese) {
         qrSavedSuccess = { path -> "Saved QR to $path" },
         qrSavedError = "Failed to save QR image",
         previewDonateTitle = "Preview Donate Tab (Debug)",
-        previewDonateDesc = "Temporarily show the Vietnam-locked Donate tab for previewing.",
+        previewDonateDesc = "Temporarily show the non-VN Donate tab preview.",
         copyrightFooter = "© 2026 xTer",
         notificationPairingButton = "Pair via Notification (Direct Reply)",
         notificationPairingHint = "Auto-detects mDNS pairing port so you can enter the 6-digit code in the notification without leaving Developer Options.",
@@ -265,6 +295,21 @@ fun getAppStrings(isVietnamese: Boolean): AppStrings = if (isVietnamese) {
         grantXiaomiPermissionsButton = "Grant Full System Permissions (Xiaomi)",
         grantXiaomiPermissionsDesc = "Requests installed apps & notification permissions, Modify system settings (WRITE_SETTINGS), and opens HyperOS/MIUI Permission Editor.",
         xiaomiPermissionsOpenedToast = "Enable all special permissions so HyperOS keeps FCM Zero active.",
-        protectNowSuccessToast = "Preserved existing apps and updated MILLET_NO_RESTRICT_APP with GMS!"
+        protectNowSuccessToast = "Preserved existing apps and updated MILLET_NO_RESTRICT_APP with GMS!",
+        setupCardTitle = "First-Launch Setup (HyperOS / MIUI)",
+        setupCardSubtitle = "Enable both permissions below so FCM Zero automatically updates MILLET_NO_RESTRICT_APP on return.",
+        setupBatteryStepLabel = "Unrestricted Background",
+        setupWriteSettingsStepLabel = "Modify System Settings (WRITE_SETTINGS)",
+        setupBatteryButton = "1. Allow Unrestricted Background",
+        setupWriteSettingsButton = "2. Grant WRITE_SETTINGS & Xiaomi Perms",
+        setupOpenXiaomiEditorButton = "Open Xiaomi Perms (APP_PERM_EDITOR)",
+        setupRestrictedNote = "Nếu công tắc bị mờ trên HyperOS, nhấn giữ icon FCM Zero -> Thông tin ứng dụng -> 3 chấm góc phải -> Cho phép cài đặt bị hạn chế",
+        autoOverwriteMilletSuccessToast = "Auto-merged GMS & preserved existing apps in MILLET_NO_RESTRICT_APP!",
+        quickTransferButton = "Chuyển khoản nhanh (Mở App Ngân hàng)",
+        bankSelectorTitle = "Select Vietnamese Bank / Wallet",
+        bankSelectorSubtitle = "Launches VietQR transfer pre-filled (MB Bank • 0394783249 • TRAN HUNG NGUYEN) — just enter the amount.",
+        accountInfoBanner = "MB Bank • 0394783249 • TRAN HUNG NGUYEN",
+        copiedAccountToast = "Copied account number 0394783249!",
+        openBankAppErrorToast = "Unable to open banking app for VietQR link."
     )
 }

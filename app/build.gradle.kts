@@ -16,8 +16,8 @@ android {
     applicationId = "com.xter.fcmzero"
     minSdk = 24
     targetSdk = 36
-    versionCode = 121
-    versionName = "1.2.1"
+    versionCode = 130
+    versionName = "1.3.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

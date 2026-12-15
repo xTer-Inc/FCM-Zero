@@ -28,6 +28,16 @@
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
+
+    <uses-feature
+        android:name="android.software.leanback"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.touchscreen"
+        android:required="false" />
 
     <queries>
         <intent>
@@ -36,6 +46,19 @@
         </intent>
         <intent>
             <action android:name="miui.intent.action.APP_PERM_EDITOR" />
+        </intent>
+        <intent>
+            <action android:name="miui.intent.action.OP_AUTO_START" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.MANAGE_WRITE_SETTINGS" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="https" />
         </intent>
         <package android:name="com.google.android.gms" />
         <package android:name="com.android.vending" />
@@ -52,6 +75,10 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.FCMZero">
+
+        <meta-data
+            android:name="android.max_aspect"
+            android:value="2.4" />
 
         <activity
             android:name=".MainActivity"
@@ -72,7 +99,7 @@
             android:foregroundServiceType="dataSync|specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Keeps Google Play Services FCM push channel awake and enforces millet_no_restrict on Xiaomi HyperOS/MIUI" />
+                android:value="Keeps Google Play Services FCM push channel awake and enforces MILLET_NO_RESTRICT_APP on Xiaomi HyperOS/MIUI" />
         </service>
 
         <service
@@ -93,6 +120,7 @@
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+                <action android:name="android.intent.action.USER_PRESENT" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>

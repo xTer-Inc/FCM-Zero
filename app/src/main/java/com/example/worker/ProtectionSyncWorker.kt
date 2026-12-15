@@ -37,7 +37,9 @@ class ProtectionSyncWorker(
 
     override suspend fun doWork(): Result {
         val prefs = PreferencesRepository(applicationContext).preferencesFlow.first()
-        if (prefs.autoProtectionEnabled) {
+        val canAutoMaintain = SystemProtectionHelper.isBatteryOptimizationIgnored(applicationContext) &&
+            SystemProtectionHelper.hasWriteSettings(applicationContext)
+        if (prefs.autoProtectionEnabled || canAutoMaintain) {
             SystemProtectionHelper.enforceMilletWhitelistLocally(
                 applicationContext,
                 prefs.selectedPackages

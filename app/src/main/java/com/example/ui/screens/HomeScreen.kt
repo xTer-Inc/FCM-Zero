@@ -62,10 +62,12 @@ import androidx.compose.ui.unit.dp
 import com.example.adb.FixExecutionSummary
 import com.example.adb.NsdDiscoveryState
 import com.example.adb.ShizukuStatus
+import com.example.system.DeviceProtectionSnapshot
 import com.example.system.InstalledAppInfo
 import com.example.ui.AdbConnectionBadge
 import com.example.ui.AppStrings
 import com.example.ui.HomeUiState
+import com.example.ui.components.FirstLaunchSetupCard
 import com.example.ui.components.GlowingPillButton
 import com.example.ui.components.LiquidGlassCard
 import com.example.ui.theme.LocalLiquidPalette
@@ -78,6 +80,7 @@ fun HomeScreen(
     nsdState: NsdDiscoveryState,
     shizukuStatus: ShizukuStatus,
     adbBadge: AdbConnectionBadge,
+    snapshot: DeviceProtectionSnapshot,
     selectedPackages: Set<String>,
     onOpenPairingSheet: () -> Unit,
     onClosePairingSheet: () -> Unit,
@@ -93,6 +96,9 @@ fun HomeScreen(
     onStartNotificationPairing: () -> Unit,
     onRunAutoFullFix: () -> Unit,
     onRunShizukuFix: () -> Unit,
+    onRequestUnrestrictedBackground: () -> Unit,
+    onRequestWriteSettingsAndXiaomi: () -> Unit,
+    onOpenXiaomiPermEditor: () -> Unit,
     onDismissSecurityDialog: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -253,10 +259,20 @@ fun HomeScreen(
                                 .verticalScroll(rememberScrollState()),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
+                            if (snapshot.needsFirstLaunchSetup) {
+                                FirstLaunchSetupCard(
+                                    strings = strings,
+                                    snapshot = snapshot,
+                                    onRequestUnrestrictedBackground = onRequestUnrestrictedBackground,
+                                    onRequestWriteSettingsAndXiaomi = onRequestWriteSettingsAndXiaomi,
+                                    onOpenXiaomiPermEditor = onOpenXiaomiPermEditor
+                                )
+                                Spacer(modifier = Modifier.height(10.dp))
+                            }
                             LiquidGlassCard(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(top = 16.dp)
+                                    .padding(top = 6.dp)
                             ) {
                                 Column(
                                     modifier = Modifier
@@ -294,6 +310,17 @@ fun HomeScreen(
                             contentPadding = PaddingValues(bottom = 76.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
+                            if (snapshot.needsFirstLaunchSetup) {
+                                item(key = "first_launch_setup_card") {
+                                    FirstLaunchSetupCard(
+                                        strings = strings,
+                                        snapshot = snapshot,
+                                        onRequestUnrestrictedBackground = onRequestUnrestrictedBackground,
+                                        onRequestWriteSettingsAndXiaomi = onRequestWriteSettingsAndXiaomi,
+                                        onOpenXiaomiPermEditor = onOpenXiaomiPermEditor
+                                    )
+                                }
+                            }
                             items(filteredApps, key = { it.packageName }) { app ->
                                 AppSelectionRow(
                                     app = app,

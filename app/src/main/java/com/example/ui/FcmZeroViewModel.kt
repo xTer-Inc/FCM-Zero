@@ -23,6 +23,7 @@ import com.example.service.FcmKeepAliveService
 import com.example.system.DeviceProtectionSnapshot
 import com.example.system.InstalledAppInfo
 import com.example.system.SystemProtectionHelper
+import com.example.system.VietnamRegionDetector
 import com.example.worker.ProtectionSyncWorker
 import kotlinx.coroutines.flow.first
 import rikka.shizuku.Shizuku
@@ -74,7 +75,8 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
     private val adbClient = AdbTlsClient(application)
     private val shizukuExecutor = ShizukuFixExecutor(application)
 
-    val isVietnamRegion: Boolean = SystemProtectionHelper.isVietnamRegion()
+    private val _isVietnamRegion = MutableStateFlow(VietnamRegionDetector.detectFastSync(application))
+    val isVietnamRegion: StateFlow<Boolean> = _isVietnamRegion.asStateFlow()
 
     val preferences: StateFlow<UserPreferences> = prefsRepo.preferencesFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, UserPreferences())
@@ -100,6 +102,8 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
             fcmZeroAutostartGranted = false,
             autostartCheckSupported = false,
             selfMaintenanceGranted = false,
+            writeSettingsGranted = false,
+            batteryOptimizationIgnored = false,
             automaticProtectionEnabled = false,
             requiredGmsItemsReady = false,
             persistentNotificationActive = FcmKeepAliveService.isRunning,
@@ -128,7 +132,16 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
 
     private val milletObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
         override fun onChange(selfChange: Boolean) {
-            refreshSnapshot()
+            viewModelScope.launch(Dispatchers.IO) {
+                val ctx = getApplication<Application>()
+                val prefs = preferences.value
+                val readyForAutoMaintain = SystemProtectionHelper.isBatteryOptimizationIgnored(ctx) &&
+                    SystemProtectionHelper.hasWriteSettings(ctx)
+                if (prefs.autoProtectionEnabled || readyForAutoMaintain) {
+                    SystemProtectionHelper.enforceMilletWhitelistLocally(ctx, prefs.selectedPackages)
+                }
+                refreshSnapshot()
+            }
         }
     }
 
@@ -164,6 +177,7 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
         }
 
         viewModelScope.launch(Dispatchers.IO) {
+            _isVietnamRegion.value = VietnamRegionDetector.detectFullAsync(application)
             delay(250)
             nsdDiscovery.startDiscovery()
             _shizukuStatus.value = shizukuExecutor.getStatus()
@@ -189,7 +203,7 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
                     milletObserver
                 )
             }
-            refreshSnapshot()
+            onAppResumed()
         }
 
         viewModelScope.launch {
@@ -244,7 +258,7 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun selectTab(tab: MainTab) {
-        if (tab == MainTab.Donate && !isVietnamRegion && !preferences.value.previewDonateTab) return
+        if (tab == MainTab.Donate && !isVietnamRegion.value && !preferences.value.previewDonateTab) return
         _currentTab.value = tab
         if (tab == MainTab.Device) {
             refreshSnapshot()
@@ -516,10 +530,71 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun onAppResumed() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val ctx = getApplication<Application>()
+            val prefs = preferences.value
+            val batteryIgnored = SystemProtectionHelper.isBatteryOptimizationIgnored(ctx)
+            val writeSettingsGranted = SystemProtectionHelper.hasWriteSettings(ctx)
+
+            if (!_isVietnamRegion.value) {
+                val detected = VietnamRegionDetector.detectFullAsync(ctx)
+                if (detected) _isVietnamRegion.value = true
+            }
+
+            if (batteryIgnored && writeSettingsGranted) {
+                val beforeEntries = SystemProtectionHelper.parseMilletPackages(
+                    SystemProtectionHelper.readMilletNoRestrict(ctx)
+                ).toSet()
+                val hadRequiredBefore = beforeEntries.contains(SystemProtectionHelper.APP_PACKAGE) &&
+                    beforeEntries.contains(SystemProtectionHelper.GMS_PACKAGE) &&
+                    beforeEntries.contains(SystemProtectionHelper.VENDING_PACKAGE) &&
+                    prefs.selectedPackages.all { beforeEntries.contains(it) }
+
+                val wroteOk = SystemProtectionHelper.enforceMilletWhitelistLocally(
+                    ctx,
+                    prefs.selectedPackages
+                )
+                if (!prefs.autoProtectionEnabled) {
+                    prefsRepo.setAutoProtection(true)
+                    ProtectionSyncWorker.schedule(ctx)
+                }
+                if (wroteOk && (!hadRequiredBefore || !prefs.autoProtectionEnabled)) {
+                    val strings = getAppStrings(prefs.isVietnamese)
+                    _events.emit(strings.autoOverwriteMilletSuccessToast)
+                }
+            }
+            refreshSnapshot()
+        }
+    }
+
+    fun requestUnrestrictedBackground() {
+        SystemProtectionHelper.requestIgnoreBatteryOptimizations(getApplication())
+    }
+
+    fun requestWriteSettingsAndXiaomiPermissions() {
+        val ctx = getApplication<Application>()
+        if (!SystemProtectionHelper.hasWriteSettings(ctx)) {
+            SystemProtectionHelper.openManageWriteSettings(ctx)
+        } else {
+            openXiaomiFullPermissions(fallbackAllowed = true)
+        }
+    }
+
+    fun openXiaomiAppPermEditor() {
+        openXiaomiFullPermissions(fallbackAllowed = true)
+    }
+
+    fun emitToastMessage(message: String) {
+        viewModelScope.launch {
+            _events.emit(message)
+        }
+    }
+
     fun setPreviewDonateTab(enabled: Boolean) {
         viewModelScope.launch {
             prefsRepo.setPreviewDonateTab(enabled)
-            if (!enabled && !isVietnamRegion && _currentTab.value == MainTab.Donate) {
+            if (!enabled && !isVietnamRegion.value && _currentTab.value == MainTab.Donate) {
                 _currentTab.value = MainTab.Device
             }
         }

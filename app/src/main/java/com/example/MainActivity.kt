@@ -22,6 +22,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -32,6 +33,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.system.SystemProtectionHelper
 import com.example.ui.FcmZeroViewModel
@@ -69,7 +73,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        viewModel.refreshSnapshot()
+        viewModel.onAppResumed()
     }
 
     fun requestXiaomiBatchPermissions(manual: Boolean) {
@@ -92,12 +96,14 @@ class MainActivity : ComponentActivity() {
         if (requestCode == REQUEST_CODE_XIAOMI_PERMS) {
             val manual = pendingManualXiaomiEditor
             pendingManualXiaomiEditor = false
-            if (!Settings.System.canWrite(this)) {
-                SystemProtectionHelper.openManageWriteSettings(this)
-            } else if (manual || SystemProtectionHelper.hasAppPermEditor(this)) {
-                viewModel.openXiaomiFullPermissions(fallbackAllowed = manual)
+            if (manual) {
+                if (!Settings.System.canWrite(this)) {
+                    SystemProtectionHelper.openManageWriteSettings(this)
+                } else if (SystemProtectionHelper.hasAppPermEditor(this)) {
+                    viewModel.openXiaomiFullPermissions(fallbackAllowed = true)
+                }
             }
-            viewModel.refreshSnapshot()
+            viewModel.onAppResumed()
         }
     }
 }
@@ -114,11 +120,25 @@ fun FcmZeroApp(
     val shizukuStatus by viewModel.shizukuStatus.collectAsStateWithLifecycle()
     val adbBadge by viewModel.adbBadge.collectAsStateWithLifecycle()
     val snapshot by viewModel.protectionSnapshot.collectAsStateWithLifecycle()
+    val isVietnamRegion by viewModel.isVietnamRegion.collectAsStateWithLifecycle()
     val shouldRequestStartupXiaomi by viewModel.shouldRequestStartupXiaomiPermissions.collectAsStateWithLifecycle()
 
     val strings = remember(prefs.isVietnamese) { getAppStrings(prefs.isVietnamese) }
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.onAppResumed()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -187,6 +207,7 @@ fun FcmZeroApp(
                                     nsdState = nsdState,
                                     shizukuStatus = shizukuStatus,
                                     adbBadge = adbBadge,
+                                    snapshot = snapshot,
                                     selectedPackages = prefs.selectedPackages,
                                     onOpenPairingSheet = viewModel::openPairingSheet,
                                     onClosePairingSheet = viewModel::closePairingSheet,
@@ -218,6 +239,9 @@ fun FcmZeroApp(
                                     },
                                     onRunAutoFullFix = viewModel::runAutoFullFix,
                                     onRunShizukuFix = viewModel::runFullFixViaShizuku,
+                                    onRequestUnrestrictedBackground = viewModel::requestUnrestrictedBackground,
+                                    onRequestWriteSettingsAndXiaomi = viewModel::requestWriteSettingsAndXiaomiPermissions,
+                                    onOpenXiaomiPermEditor = viewModel::openXiaomiAppPermEditor,
                                     onDismissSecurityDialog = viewModel::dismissSecurityDialog
                                 )
                                 MainTab.Device -> DeviceScreen(
@@ -253,7 +277,8 @@ fun FcmZeroApp(
                                 )
                                 MainTab.Donate -> DonateScreen(
                                     strings = strings,
-                                    onSaveQrToGallery = viewModel::saveDonateQrToGallery
+                                    onSaveQrToGallery = viewModel::saveDonateQrToGallery,
+                                    onShowMessage = viewModel::emitToastMessage
                                 )
                             }
                         }
@@ -261,7 +286,7 @@ fun FcmZeroApp(
 
                     LiquidGlassBottomBar(
                         currentTab = currentTab,
-                        showDonateTab = viewModel.isVietnamRegion || prefs.previewDonateTab,
+                        showDonateTab = isVietnamRegion || prefs.previewDonateTab,
                         strings = strings,
                         onSelectTab = viewModel::selectTab,
                         modifier = Modifier.align(Alignment.BottomCenter)

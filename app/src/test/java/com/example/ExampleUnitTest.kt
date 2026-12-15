@@ -5,12 +5,20 @@ import com.example.adb.AdbEndpoint
 import com.example.adb.FixExecutionSummary
 import com.example.adb.NsdDiscoveryState
 import com.example.system.SystemProtectionHelper
+import com.example.system.VietnamRegionDetector
 import com.example.ui.getAppStrings
+import com.example.ui.screens.BANK_ACCOUNT_NAME
+import com.example.ui.screens.BANK_ACCOUNT_NO
+import com.example.ui.screens.BANK_BIN
+import com.example.ui.screens.SUPPORTED_VIETQR_BANKS
+import com.example.ui.screens.buildVietQrDeeplink
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Locale
 
 class ExampleUnitTest {
 
@@ -151,13 +159,56 @@ class ExampleUnitTest {
     }
 
     @Test
-    fun `v121 strings reference MILLET_NO_RESTRICT_APP and copyright footer`() {
+    fun `vietnam region detector identifies VN country codes and locales`() {
+        assertTrue(VietnamRegionDetector.isCountryCodeVietnam("vn"))
+        assertTrue(VietnamRegionDetector.isCountryCodeVietnam(" VN "))
+        assertFalse(VietnamRegionDetector.isCountryCodeVietnam("US"))
+        assertFalse(VietnamRegionDetector.isCountryCodeVietnam(null))
+
+        assertTrue(
+            VietnamRegionDetector.isAnyLocaleVietnam(
+                listOf(
+                    Locale.US,
+                    Locale.Builder().setLanguage("en").setRegion("VN").build()
+                )
+            )
+        )
+        assertTrue(
+            VietnamRegionDetector.isAnyLocaleVietnam(
+                listOf(Locale.Builder().setLanguage("vi").setRegion("US").build())
+            )
+        )
+        assertFalse(VietnamRegionDetector.isAnyLocaleVietnam(listOf(Locale.US, Locale.JAPAN)))
+    }
+
+    @Test
+    fun `vietqr constants and deeplink builder produce expected format`() {
+        assertEquals("970422", BANK_BIN)
+        assertEquals("0394783249", BANK_ACCOUNT_NO)
+        assertEquals("TRAN HUNG NGUYEN", BANK_ACCOUNT_NAME)
+        assertEquals(10, SUPPORTED_VIETQR_BANKS.size)
+        assertTrue(SUPPORTED_VIETQR_BANKS.any { it.bankId == "mb" })
+        assertTrue(SUPPORTED_VIETQR_BANKS.any { it.bankId == "vcb" })
+        assertTrue(SUPPORTED_VIETQR_BANKS.any { it.bankId == "momo" })
+        assertTrue(SUPPORTED_VIETQR_BANKS.any { it.bankId == "zalopay" })
+
+        val mbLink = buildVietQrDeeplink("mb")
+        assertEquals(
+            "https://dl.vietqr.io/pay?app=mb&ba=0394783249@970422&tn=Ung%20ho%20FCM%20Zero%20xTer",
+            mbLink
+        )
+    }
+
+    @Test
+    fun `v130 strings reference MILLET_NO_RESTRICT_APP, setup note, and copyright footer`() {
         val en = getAppStrings(isVietnamese = false)
         val vi = getAppStrings(isVietnamese = true)
         assertTrue(en.currentWhitelistTitle.contains("MILLET_NO_RESTRICT_APP"))
         assertTrue(vi.currentWhitelistTitle.contains("MILLET_NO_RESTRICT_APP"))
-        assertTrue(en.protectNowSuccessToast.contains("MILLET_NO_RESTRICT_APP"))
-        assertTrue(vi.protectNowSuccessToast.contains("MILLET_NO_RESTRICT_APP"))
+        assertTrue(en.autoOverwriteMilletSuccessToast.contains("MILLET_NO_RESTRICT_APP"))
+        assertTrue(vi.autoOverwriteMilletSuccessToast.contains("MILLET_NO_RESTRICT_APP"))
+        assertTrue(vi.setupRestrictedNote.contains("Cho phép cài đặt bị hạn chế"))
+        assertTrue(vi.quickTransferButton.contains("Chuyển khoản nhanh"))
         assertEquals("© 2026 xTer", en.copyrightFooter)
         assertEquals("© 2026 xTer", vi.copyrightFooter)
     }
