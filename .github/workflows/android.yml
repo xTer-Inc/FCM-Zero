@@ -31,17 +31,16 @@ jobs:
         run: ./gradlew assembleDebug
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk FCM-Zero-v1.3.1.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk FCM-Zero-v1.3.3.apk
 
       - name: Create GitHub Release with APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.3.1.${{ github.run_number }}
-          name: FCM Zero v1.3.1 (Build ${{ github.run_number }})
+          tag_name: v1.3.3.${{ github.run_number }}
+          name: FCM Zero v1.3.3 (Build ${{ github.run_number }})
           body: |
-            ### Có gì mới trong FCM Zero v1.3.1:
-            - **Mở rộng không gian danh sách ứng dụng:** Toàn bộ trang chủ cuộn mượt mà, dễ dàng tìm kiếm và chọn app cần fix.
-            - **Nạp sẵn bộ gói cốt lõi `MILLET_NO_RESTRICT_APP`:** Giữ nguyên `io.github.muntashirakon.setedit`, các dịch vụ Google Play Services, Location, GitHub và danh sách app của người dùng.
-            - **Fix mở trực tiếp MoMo, ZaloPay & Ngân hàng:** Gửi thẳng ảnh QR qua `ACTION_SEND` vào ứng dụng ngân hàng/ví điện tử, khắc phục hoàn toàn lỗi web VietQR.
-            - **Đa ngôn ngữ toàn diện:** Tự động nhận diện theo vùng/ngôn ngữ hệ thống (`system_locales`) và hỗ trợ chuyển đổi 8 ngôn ngữ trên toàn bộ các menu.
-          files: FCM-Zero-v1.3.1.apk
+            ### Có gì mới trong FCM Zero v1.3.3:
+            - **Kiến trúc tối ưu pin chuẩn FCM Guard (0% chạy ngầm gây ấm máy):** Loại bỏ hoàn toàn vòng lặp quét nền và dịch vụ chạy ngầm liên tục; ứng dụng chỉ thức dậy vài mili-giây khi hệ thống thay đổi khóa `MILLET_NO_RESTRICT_APP` rồi tự ngủ ngay.
+            - **Ghi trực tiếp `MILLET_NO_RESTRICT_APP` chuẩn API `Settings.System`:** Giữ nguyên `io.github.muntashirakon.setedit`, các dịch vụ Google Play Services, Location, GitHub và danh sách app của người dùng.
+            - **An toàn tuyệt đối cho Ngân hàng & VNeID:** Ngắt toàn bộ luồng mạng ADB ngay sau khi hoàn tất và nhắc tắt Gỡ lỗi không dây.
+          files: FCM-Zero-v1.3.3.apk
