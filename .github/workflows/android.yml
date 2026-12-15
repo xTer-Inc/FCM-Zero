@@ -21,6 +21,9 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
+      - name: Clean legacy ADB & Service files
+        run: rm -rf app/src/main/java/com/example/adb app/src/main/java/com/example/service/AdbPairingNotificationService.kt
+
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
