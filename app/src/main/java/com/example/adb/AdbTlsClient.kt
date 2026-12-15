@@ -22,7 +22,8 @@ data class FixExecutionSummary(
     val logs: List<String>,
     val writeSecureSettingsGranted: Boolean,
     val wirelessAdbDisabledByShell: Boolean,
-    val error: String? = null
+    val error: String? = null,
+    val securityDebuggingLocked: Boolean = false
 )
 
 class AdbTlsClient(context: Context) {
@@ -62,6 +63,7 @@ class AdbTlsClient(context: Context) {
         val logs = mutableListOf<String>()
         var writeSecureGranted = false
         var wirelessDisabled = false
+        var securityLocked = false
 
         val totalSteps = 3 + allPackages.size + 1
         var stepCounter = 0
@@ -72,6 +74,8 @@ class AdbTlsClient(context: Context) {
             logs += "Connected to $host:$port via libadb-android"
 
             onProgress(FixStepProgress(++stepCounter, totalSteps, "Reading & merging MILLET_NO_RESTRICT_APP", logs.toList()))
+            adbManager.runShellCommand("cmd appops set $APP_PACKAGE WRITE_SETTINGS allow")
+
             val existingSystem = adbManager.runShellCommand("settings get system MILLET_NO_RESTRICT_APP")
                 .takeIf { it.success }?.output
             val existingLocal = com.example.system.SystemProtectionHelper.readMilletNoRestrict(appContext)
@@ -82,24 +86,26 @@ class AdbTlsClient(context: Context) {
                 existingRaw = combinedExisting,
                 packagesToAdd = allPackages
             )
-            val sysMainRes = adbManager.runShellCommand(
-                "settings put system MILLET_NO_RESTRICT_APP \"$mergedPackages\""
-            )
-            val sLegacyRes = adbManager.runShellCommand(
-                "settings put system millet_no_restrict \"$mergedPackages\""
-            )
-            val gLegacyRes = adbManager.runShellCommand(
-                "settings put global millet_no_restrict \"$mergedPackages\""
-            )
-            logs += "MILLET_NO_RESTRICT_APP (Settings.System): ${if (sysMainRes.success) "OK" else "WARN"}"
-            if (!sLegacyRes.success || !gLegacyRes.success) {
-                logs += "Legacy millet_no_restrict fallback: partial"
-            }
+            val directWriteOk = com.example.system.SystemProtectionHelper.writeMilletDirectly(appContext, mergedPackages)
+            val shellPut = adbManager.runShellCommand("settings put system MILLET_NO_RESTRICT_APP '${mergedPackages}'")
+            adbManager.runShellCommand("settings put system millet_no_restrict '${mergedPackages}'")
+            adbManager.runShellCommand("settings put global millet_no_restrict '${mergedPackages}'")
+
+            val readBack = adbManager.runShellCommand("settings get system MILLET_NO_RESTRICT_APP").output
+            val count = com.example.system.SystemProtectionHelper.parseMilletPackages(readBack).size
+            val isOk = directWriteOk.first || shellPut.success || count > 0
+            logs += "MILLET_NO_RESTRICT_APP (Settings.System): ${if (isOk) "OK ($count packages)" else "WARN"}"
 
             onProgress(FixStepProgress(++stepCounter, totalSteps, "Granting WRITE_SECURE_SETTINGS to FCM Zero", logs.toList()))
             val secureRes = adbManager.runShellCommand("pm grant $APP_PACKAGE android.permission.WRITE_SECURE_SETTINGS")
-            writeSecureGranted = secureRes.success && !secureRes.output.contains("Exception", ignoreCase = true)
-            logs += "pm grant WRITE_SECURE_SETTINGS: ${if (writeSecureGranted) "GRANTED" else secureRes.output}"
+            securityLocked = secureRes.output.contains("Neither user 2000", ignoreCase = true) ||
+                secureRes.output.contains("SecurityException", ignoreCase = true)
+            writeSecureGranted = secureRes.success && !securityLocked
+            if (securityLocked) {
+                logs += "SECURITY LOCK: ADB shell requires 'USB debugging (Security settings)' enabled in Developer Options!"
+            } else {
+                logs += "pm grant WRITE_SECURE_SETTINGS: ${if (writeSecureGranted) "GRANTED" else secureRes.output}"
+            }
 
             for (pkg in allPackages) {
                 onProgress(FixStepProgress(++stepCounter, totalSteps, "Configuring $pkg", logs.toList()))
@@ -121,7 +127,6 @@ class AdbTlsClient(context: Context) {
             val disableRes = adbManager.runShellCommand(
                 "settings put global adb_enabled 0; settings put global adb_wifi_enabled 0"
             )
-            // When adbd turns off adb_wifi_enabled, the active ADB socket may close mid-read (EOF/broken pipe)
             wirelessDisabled = disableRes.success || disableRes.output.contains("closed", ignoreCase = true) ||
                 disableRes.output.contains("EOF", ignoreCase = true)
             logs += "Security cleanup: adb_wifi_enabled=0, adb_enabled=0 sent & ADB disconnected"
@@ -130,7 +135,8 @@ class AdbTlsClient(context: Context) {
                 grantedPackages = allPackages,
                 logs = logs.toList(),
                 writeSecureSettingsGranted = writeSecureGranted,
-                wirelessAdbDisabledByShell = wirelessDisabled
+                wirelessAdbDisabledByShell = wirelessDisabled,
+                securityDebuggingLocked = securityLocked
             )
         } catch (t: Throwable) {
             logs += "Error: ${t.message}"

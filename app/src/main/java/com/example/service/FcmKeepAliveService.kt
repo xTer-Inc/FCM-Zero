@@ -100,10 +100,6 @@ class FcmKeepAliveService : Service() {
 
         serviceScope.launch {
             enforceProtectionNow()
-            while (isActive) {
-                delay(15 * 60 * 1000L)
-                enforceProtectionNow()
-            }
         }
         return START_STICKY
     }

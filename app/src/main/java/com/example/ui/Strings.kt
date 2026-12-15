@@ -107,7 +107,9 @@ data class AppStrings(
     val copiedAccountToast: String,
     val openBankAppErrorToast: String,
     val languagePickerTitle: String,
-    val languagePickerSubtitle: String
+    val languagePickerSubtitle: String,
+    val securityDebuggingPrompt: String,
+    val securityDebuggingButton: String
 )
 
 enum class AppLanguage(val code: String, val nativeName: String) {
@@ -234,7 +236,9 @@ fun getAppStrings(language: AppLanguage): AppStrings = when (language) {
         copiedAccountToast = "Đã sao chép STK 0394783249!",
         openBankAppErrorToast = "Không thể chia sẻ ảnh QR sang ứng dụng này.",
         languagePickerTitle = "Chọn ngôn ngữ hiển thị",
-        languagePickerSubtitle = "Đổi ngôn ngữ giao diện FCM Zero ngay lập tức."
+        languagePickerSubtitle = "Đổi ngôn ngữ giao diện FCM Zero ngay lập tức.",
+        securityDebuggingPrompt = "Cần bật 'Gỡ lỗi USB (Cài đặt bảo mật)' trong Tùy chọn nhà phát triển trên HyperOS để cấp quyền.",
+        securityDebuggingButton = "Bật Gỡ lỗi USB (Cài đặt bảo mật)"
     )
     AppLanguage.EN -> AppStrings(
         appTitle = "FCM Zero",
@@ -339,7 +343,9 @@ fun getAppStrings(language: AppLanguage): AppStrings = when (language) {
         copiedAccountToast = "Copied account number 0394783249!",
         openBankAppErrorToast = "Unable to share QR image to this app.",
         languagePickerTitle = "Select Display Language",
-        languagePickerSubtitle = "Change FCM Zero interface language instantly."
+        languagePickerSubtitle = "Change FCM Zero interface language instantly.",
+        securityDebuggingPrompt = "Please enable 'USB debugging (Security settings)' in Developer Options on HyperOS to grant permissions.",
+        securityDebuggingButton = "Enable USB Debugging (Security Settings)"
     )
     AppLanguage.ZH -> AppStrings(
         appTitle = "FCM Zero",
@@ -444,7 +450,9 @@ fun getAppStrings(language: AppLanguage): AppStrings = when (language) {
         copiedAccountToast = "已复制卡号 0394783249！",
         openBankAppErrorToast = "无法分享二维码图片至该应用。",
         languagePickerTitle = "选择显示语言",
-        languagePickerSubtitle = "立即切换 FCM Zero 界面语言。"
+        languagePickerSubtitle = "立即切换 FCM Zero 界面语言。",
+        securityDebuggingPrompt = "请在HyperOS的开发者选项中开启“USB调试（安全设置）”以授予权限。",
+        securityDebuggingButton = "开启 USB调试（安全设置）"
     )
     AppLanguage.JA -> AppStrings(
         appTitle = "FCM Zero",
@@ -549,7 +557,9 @@ fun getAppStrings(language: AppLanguage): AppStrings = when (language) {
         copiedAccountToast = "口座番号をコピーしました！",
         openBankAppErrorToast = "アプリに共有できませんでした。",
         languagePickerTitle = "言語の選択",
-        languagePickerSubtitle = "表示言語を変更します。"
+        languagePickerSubtitle = "表示言語を変更します。",
+        securityDebuggingPrompt = "権限を付与するには、HyperOSの開発者向けオプションで「USBデバッグ（セキュリティ設定）」を有効にしてください。",
+        securityDebuggingButton = "USBデバッグ（セキュリティ設定）を有効化"
     )
     AppLanguage.KO -> AppStrings(
         appTitle = "FCM Zero",
@@ -654,7 +664,9 @@ fun getAppStrings(language: AppLanguage): AppStrings = when (language) {
         copiedAccountToast = "계좌번호가 복사되었습니다!",
         openBankAppErrorToast = "앱으로 QR 이미지를 공유할 수 없습니다.",
         languagePickerTitle = "표시 언어 선택",
-        languagePickerSubtitle = "FCM Zero 언어를 즉시 변경합니다."
+        languagePickerSubtitle = "FCM Zero 언어를 즉시 변경합니다.",
+        securityDebuggingPrompt = "권한을 부여하려면 HyperOS 개발자 옵션에서 'USB 디버깅(보안 설정)'을 활성화하세요.",
+        securityDebuggingButton = "USB 디버깅(보안 설정) 활성화"
     )
     AppLanguage.ES -> AppStrings(
         appTitle = "FCM Zero",
@@ -759,7 +771,9 @@ fun getAppStrings(language: AppLanguage): AppStrings = when (language) {
         copiedAccountToast = "¡Número de cuenta copiado!",
         openBankAppErrorToast = "No se pudo compartir la imagen QR.",
         languagePickerTitle = "Seleccionar idioma",
-        languagePickerSubtitle = "Cambiar el idioma de FCM Zero al instante."
+        languagePickerSubtitle = "Cambiar el idioma de FCM Zero al instante.",
+        securityDebuggingPrompt = "Habilite 'Depuración USB (Configuración de seguridad)' en Opciones de desarrollador en HyperOS para conceder permisos.",
+        securityDebuggingButton = "Habilitar Depuración USB (Seguridad)"
     )
     AppLanguage.FR -> AppStrings(
         appTitle = "FCM Zero",
@@ -864,7 +878,9 @@ fun getAppStrings(language: AppLanguage): AppStrings = when (language) {
         copiedAccountToast = "Numéro de compte copié !",
         openBankAppErrorToast = "Impossible de partager l'image QR.",
         languagePickerTitle = "Choisir la langue",
-        languagePickerSubtitle = "Changer la langue de FCM Zero instantanément."
+        languagePickerSubtitle = "Changer la langue de FCM Zero instantanément.",
+        securityDebuggingPrompt = "Veuillez activer le 'Débogage USB (Paramètres de sécurité)' dans les options pour développeurs sur HyperOS.",
+        securityDebuggingButton = "Activer Débogage USB (Sécurité)"
     )
     AppLanguage.RU -> AppStrings(
         appTitle = "FCM Zero",
@@ -969,6 +985,8 @@ fun getAppStrings(language: AppLanguage): AppStrings = when (language) {
         copiedAccountToast = "Номер счета скопирован!",
         openBankAppErrorToast = "Не удалось поделиться QR-изображением.",
         languagePickerTitle = "Выберите язык",
-        languagePickerSubtitle = "Мгновенное изменение языка интерфейса FCM Zero."
+        languagePickerSubtitle = "Мгновенное изменение языка интерфейса FCM Zero.",
+        securityDebuggingPrompt = "Включите 'Отладка по USB (настройки безопасности)' в параметрах разработчика на HyperOS для выдачи прав.",
+        securityDebuggingButton = "Включить отладку по USB (безопасность)"
     )
 }

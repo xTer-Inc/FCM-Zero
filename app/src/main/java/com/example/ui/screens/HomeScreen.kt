@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.WifiTethering
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -369,6 +370,7 @@ fun HomeScreen(
                 onDismissSecurityDialog()
                 onOpenDevOptions()
             },
+            onOpenDevOptions = onOpenDevOptions,
             onDismiss = onDismissSecurityDialog
         )
     }
@@ -774,6 +776,7 @@ private fun SecurityCompletionDialog(
     strings: AppStrings,
     summary: FixExecutionSummary,
     onVerifyTurnOffDevOptions: () -> Unit,
+    onOpenDevOptions: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val palette = LocalLiquidPalette.current
@@ -781,15 +784,15 @@ private fun SecurityCompletionDialog(
         onDismissRequest = onDismiss,
         icon = {
             Icon(
-                imageVector = Icons.Filled.Lock,
+                imageVector = if (summary.securityDebuggingLocked) Icons.Filled.Warning else Icons.Filled.Lock,
                 contentDescription = strings.securityDialogTitle,
-                tint = palette.statusGreen,
+                tint = if (summary.securityDebuggingLocked) palette.statusAmber else palette.statusGreen,
                 modifier = Modifier.size(32.dp)
             )
         },
         title = {
             Text(
-                text = strings.securityDialogTitle,
+                text = if (summary.securityDebuggingLocked) "Cần bật Cài đặt bảo mật" else strings.securityDialogTitle,
                 style = MaterialTheme.typography.titleLarge
             )
         },
@@ -798,6 +801,14 @@ private fun SecurityCompletionDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                if (summary.securityDebuggingLocked) {
+                    Text(
+                        text = strings.securityDebuggingPrompt,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = palette.statusAmber,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
                 Text(
                     text = strings.securityDialogBody,
                     style = MaterialTheme.typography.bodyMedium
@@ -808,11 +819,12 @@ private fun SecurityCompletionDialog(
                     color = MaterialTheme.colorScheme.primary
                 )
                 summary.logs.forEach { logLine ->
+                    val isLock = logLine.contains("SECURITY LOCK", ignoreCase = true) || logLine.contains("WARN")
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            imageVector = Icons.Filled.CheckCircle,
+                            imageVector = if (isLock) Icons.Filled.Warning else Icons.Filled.CheckCircle,
                             contentDescription = null,
-                            tint = palette.statusGreen,
+                            tint = if (isLock) palette.statusAmber else palette.statusGreen,
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
@@ -825,11 +837,23 @@ private fun SecurityCompletionDialog(
             }
         },
         confirmButton = {
-            Button(
-                onClick = onVerifyTurnOffDevOptions,
-                modifier = Modifier.testTag("verify_turn_off_dev_button")
-            ) {
-                Text(strings.verifyTurnOffDevButton)
+            if (summary.securityDebuggingLocked) {
+                Button(
+                    onClick = {
+                        onDismiss()
+                        onOpenDevOptions()
+                    },
+                    modifier = Modifier.testTag("security_debugging_button")
+                ) {
+                    Text(strings.securityDebuggingButton)
+                }
+            } else {
+                Button(
+                    onClick = onVerifyTurnOffDevOptions,
+                    modifier = Modifier.testTag("verify_turn_off_dev_button")
+                ) {
+                    Text(strings.verifyTurnOffDevButton)
+                }
             }
         },
         dismissButton = {

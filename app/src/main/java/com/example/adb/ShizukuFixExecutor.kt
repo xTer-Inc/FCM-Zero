@@ -119,6 +119,8 @@ class ShizukuFixExecutor(private val context: Context) {
             }
 
             onProgress(FixStepProgress(++stepCounter, totalSteps, "Reading & merging MILLET_NO_RESTRICT_APP", logs.toList()))
+            runCmd("cmd appops set $APP_PACKAGE WRITE_SETTINGS allow")
+
             val existingSystem = runCmd("settings get system MILLET_NO_RESTRICT_APP")
                 .takeIf { it.success }?.output
             val existingLocal = com.example.system.SystemProtectionHelper.readMilletNoRestrict(context)
@@ -129,15 +131,26 @@ class ShizukuFixExecutor(private val context: Context) {
                 existingRaw = combinedExisting,
                 packagesToAdd = allPackages
             )
-            val sysMainRes = runCmd("settings put system MILLET_NO_RESTRICT_APP \"$mergedPackages\"")
-            runCmd("settings put system millet_no_restrict \"$mergedPackages\"")
-            runCmd("settings put global millet_no_restrict \"$mergedPackages\"")
-            logs += "MILLET_NO_RESTRICT_APP (Settings.System): ${if (sysMainRes.success) "OK" else "WARN"}"
+            val directWriteOk = com.example.system.SystemProtectionHelper.writeMilletDirectly(context, mergedPackages)
+            val shellPut = runCmd("settings put system MILLET_NO_RESTRICT_APP '${mergedPackages}'")
+            runCmd("settings put system millet_no_restrict '${mergedPackages}'")
+            runCmd("settings put global millet_no_restrict '${mergedPackages}'")
+
+            val readBack = runCmd("settings get system MILLET_NO_RESTRICT_APP").output
+            val count = com.example.system.SystemProtectionHelper.parseMilletPackages(readBack).size
+            val isOk = directWriteOk.first || shellPut.success || count > 0
+            logs += "MILLET_NO_RESTRICT_APP (Settings.System): ${if (isOk) "OK ($count packages)" else "WARN"}"
 
             onProgress(FixStepProgress(++stepCounter, totalSteps, "Granting WRITE_SECURE_SETTINGS to FCM Zero", logs.toList()))
             val secureRes = runCmd("pm grant $APP_PACKAGE android.permission.WRITE_SECURE_SETTINGS")
-            writeSecureGranted = secureRes.success && !secureRes.output.contains("Exception", ignoreCase = true)
-            logs += "pm grant WRITE_SECURE_SETTINGS: ${if (writeSecureGranted) "GRANTED" else secureRes.output}"
+            val securityLocked = secureRes.output.contains("Neither user 2000", ignoreCase = true) ||
+                secureRes.output.contains("SecurityException", ignoreCase = true)
+            writeSecureGranted = secureRes.success && !securityLocked
+            if (securityLocked) {
+                logs += "SECURITY LOCK: ADB shell requires 'USB debugging (Security settings)' enabled in Developer Options!"
+            } else {
+                logs += "pm grant WRITE_SECURE_SETTINGS: ${if (writeSecureGranted) "GRANTED" else secureRes.output}"
+            }
 
             for (pkg in allPackages) {
                 onProgress(FixStepProgress(++stepCounter, totalSteps, "Configuring $pkg", logs.toList()))
@@ -164,7 +177,8 @@ class ShizukuFixExecutor(private val context: Context) {
                 grantedPackages = allPackages,
                 logs = logs.toList(),
                 writeSecureSettingsGranted = writeSecureGranted,
-                wirelessAdbDisabledByShell = wirelessDisabled
+                wirelessAdbDisabledByShell = wirelessDisabled,
+                securityDebuggingLocked = securityLocked
             )
         } catch (t: Throwable) {
             logs += "Shizuku Error: ${t.message}"

@@ -254,6 +254,17 @@ object SystemProtectionHelper {
         return systemOk || secureFallbackOk
     }
 
+    fun writeMilletDirectly(context: Context, mergedPackages: String): Pair<Boolean, Int> {
+        val cr = context.contentResolver
+        runCatching { Settings.System.putString(cr, MILLET_KEY, mergedPackages) }
+        runCatching { Settings.System.putString(cr, LEGACY_MILLET_KEY, mergedPackages) }
+        runCatching { Settings.Global.putString(cr, LEGACY_MILLET_KEY, mergedPackages) }
+        val readBack = runCatching { Settings.System.getString(cr, MILLET_KEY) }.getOrNull() ?: readMilletNoRestrict(context)
+        val count = parseMilletPackages(readBack).size
+        val success = !readBack.isNullOrBlank() && readBack.contains(APP_PACKAGE)
+        return success to count
+    }
+
     fun isWirelessAdbEnabled(context: Context): Boolean {
         val cr = context.contentResolver
         val adbWifi = runCatching { Settings.Global.getInt(cr, "adb_wifi_enabled", 0) }.getOrDefault(0)
