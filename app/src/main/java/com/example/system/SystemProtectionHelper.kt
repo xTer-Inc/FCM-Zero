@@ -3,32 +3,24 @@ package com.example.system
 import android.Manifest
 import android.app.AppOpsManager
 import android.content.ComponentName
-import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
-import android.content.res.Resources
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Build
-import android.os.Environment
 import android.os.PowerManager
 import android.os.Process
-import android.provider.MediaStore
 import android.provider.Settings
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.ContextCompat
-import com.example.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
-import java.io.FileOutputStream
 import java.util.Locale
 
 data class InstalledAppInfo(
@@ -36,6 +28,15 @@ data class InstalledAppInfo(
     val label: String,
     val iconBitmap: ImageBitmap?,
     val isSystemApp: Boolean
+)
+
+data class GmsDiagnosticStatus(
+    val gmsInstalled: Boolean,
+    val gsfInstalled: Boolean,
+    val locationProviderReady: Boolean,
+    val findMyDeviceReady: Boolean,
+    val gmsWhitelistedInMillet: Boolean,
+    val totalWhitelistedCount: Int
 )
 
 data class DeviceProtectionSnapshot(
@@ -48,11 +49,10 @@ data class DeviceProtectionSnapshot(
     val automaticProtectionEnabled: Boolean,
     val requiredGmsItemsReady: Boolean,
     val persistentNotificationActive: Boolean,
-    val wirelessAdbCurrentlyOn: Boolean,
     val rawMilletNoRestrict: String
 ) {
     val isOverallProtected: Boolean
-        get() = fcmZeroWhitelisted && selfMaintenanceGranted && requiredGmsItemsReady
+        get() = fcmZeroWhitelisted && writeSettingsGranted && requiredGmsItemsReady
 
     val needsFirstLaunchSetup: Boolean
         get() = !writeSettingsGranted || !batteryOptimizationIgnored
@@ -63,9 +63,45 @@ object SystemProtectionHelper {
     const val APP_PACKAGE = "com.xter.fcmzero"
     const val GMS_PACKAGE = "com.google.android.gms"
     const val VENDING_PACKAGE = "com.android.vending"
-    const val PERMISSION_GET_INSTALLED_APPS = "com.android.permission.GET_INSTALLED_APPS"
+    const val GSF_PACKAGE = "com.google.android.gsf"
+    const val ADM_PACKAGE = "com.google.android.apps.adm"
+    const val LOCATION_PACKAGE = "com.google.android.location"
+    const val FUSED_LOCATION_PACKAGE = "com.android.location.fused"
+
     const val MILLET_KEY = "MILLET_NO_RESTRICT_APP"
     const val LEGACY_MILLET_KEY = "millet_no_restrict"
+
+    val FCM_HEARTBEAT_ACTIONS = listOf(
+        "com.google.android.intent.action.GTALK_HEARTBEAT",
+        "com.google.android.intent.action.MCS_MCS_CONNECTION_SERVICE",
+        "com.google.android.intent.action.MCS_MCS_CONNECTION_SERVICE_STARTED",
+        "com.google.android.gms.gcm.ACTION_CHECK_QUEUE",
+        "com.google.android.c2dm.intent.REGISTER"
+    )
+
+    val BASE_MILLET_PACKAGES = listOf(
+        APP_PACKAGE,
+        GMS_PACKAGE,
+        "com.google.android.gms.persistent",
+        GSF_PACKAGE,
+        LOCATION_PACKAGE,
+        FUSED_LOCATION_PACKAGE,
+        ADM_PACKAGE,
+        "com.google.android.apps.maps",
+        VENDING_PACKAGE,
+        "io.github.muntashirakon.setedit",
+        "com.github.android",
+        "com.google.android.googlequicksearchbox",
+        "com.hhglass.widget",
+        "com.ddut.e_dut",
+        "vn.stttt.hues",
+        "com.vnid",
+        "com.vietinbank.ipay",
+        "com.facebook.orca",
+        "com.zing.zalo",
+        "com.google.android.apps.bard",
+        "com.mbmobile"
+    )
 
     fun isXiaomiDevice(): Boolean {
         val manufacturer = Build.MANUFACTURER.orEmpty().lowercase(Locale.ROOT)
@@ -79,7 +115,7 @@ object SystemProtectionHelper {
     }
 
     fun getStartupRuntimePermissions(): Array<String> {
-        val list = mutableListOf(PERMISSION_GET_INSTALLED_APPS)
+        val list = mutableListOf<String>()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             list.add(Manifest.permission.POST_NOTIFICATIONS)
         }
@@ -88,6 +124,12 @@ object SystemProtectionHelper {
 
     fun hasWriteSettings(context: Context): Boolean =
         runCatching { Settings.System.canWrite(context) }.getOrDefault(false)
+
+    fun hasWriteSecureSettings(context: Context): Boolean =
+        ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.WRITE_SECURE_SETTINGS
+        ) == PackageManager.PERMISSION_GRANTED
 
     fun canSelfMaintainWhitelist(context: Context): Boolean =
         hasWriteSettings(context) || hasWriteSecureSettings(context)
@@ -105,69 +147,23 @@ object SystemProtectionHelper {
         }.getOrDefault(false)
     }
 
-    fun hasAppPermEditor(context: Context): Boolean {
-        val intent = Intent("miui.intent.action.APP_PERM_EDITOR").apply {
-            putExtra("extra_pkgname", context.packageName)
+    fun isBatteryOptimizationIgnored(context: Context): Boolean {
+        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return false
+        return pm.isIgnoringBatteryOptimizations(context.packageName)
+    }
+
+    fun requestIgnoreBatteryOptimizations(context: Context): Boolean {
+        val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+            data = Uri.parse("package:${context.packageName}")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         return runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                context.packageManager.resolveActivity(intent, PackageManager.ResolveInfoFlags.of(0L)) != null
-            } else {
-                @Suppress("DEPRECATION")
-                context.packageManager.resolveActivity(intent, 0) != null
-            }
+            context.startActivity(intent)
+            true
         }.getOrDefault(false)
     }
 
-    fun openXiaomiPermissionsEditor(
-        context: Context,
-        allowFallbackToAppDetails: Boolean = true
-    ): Boolean {
-        val miuiIntents = listOf(
-            Intent("miui.intent.action.APP_PERM_EDITOR").apply {
-                setClassName(
-                    "com.miui.securitycenter",
-                    "com.miui.permcenter.permissions.PermissionsEditorActivity"
-                )
-                putExtra("extra_pkgname", context.packageName)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            },
-            Intent("miui.intent.action.APP_PERM_EDITOR").apply {
-                setClassName(
-                    "com.miui.securitycenter",
-                    "com.miui.permcenter.permissions.AppPermissionsEditorActivity"
-                )
-                putExtra("extra_pkgname", context.packageName)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            },
-            Intent("miui.intent.action.APP_PERM_EDITOR").apply {
-                putExtra("extra_pkgname", context.packageName)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-        )
-        for (intent in miuiIntents) {
-            if (runCatching { context.startActivity(intent); true }.getOrDefault(false)) {
-                return true
-            }
-        }
-        if (allowFallbackToAppDetails) {
-            runCatching {
-                context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                    data = Uri.parse("package:${context.packageName}")
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                })
-            }
-        }
-        return false
-    }
-
     fun isVietnamRegion(): Boolean = VietnamRegionDetector.isVietnamLocale()
-
-    fun hasWriteSecureSettings(context: Context): Boolean =
-        ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.WRITE_SECURE_SETTINGS
-        ) == PackageManager.PERMISSION_GRANTED
 
     fun parseMilletPackages(raw: String?): List<String> =
         raw.orEmpty()
@@ -175,29 +171,6 @@ object SystemProtectionHelper {
             .map { it.trim() }
             .filter { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
             .distinct()
-
-    val BASE_MILLET_PACKAGES = listOf(
-        APP_PACKAGE,
-        GMS_PACKAGE,
-        "com.google.android.gms.persistent",
-        "com.google.android.gsf",
-        "com.google.android.location",
-        "com.android.location.fused",
-        VENDING_PACKAGE,
-        "com.github.android",
-        "io.github.muntashirakon.setedit",
-        "com.google.android.googlequicksearchbox",
-        "com.google.android.apps.maps",
-        "com.hhglass.widget",
-        "com.ddut.e_dut",
-        "vn.stttt.hues",
-        "com.vnid",
-        "com.vietinbank.ipay",
-        "com.facebook.orca",
-        "com.zing.zalo",
-        "com.google.android.apps.bard",
-        "com.mbmobile"
-    )
 
     fun mergeMilletPackages(
         existingRaw: String?,
@@ -230,7 +203,7 @@ object SystemProtectionHelper {
 
         val cr = context.contentResolver
         val currentSystemRaw = runCatching { Settings.System.getString(cr, MILLET_KEY) }.getOrNull().orEmpty()
-        val existingRaw = if (!currentSystemRaw.isNullOrBlank() && !currentSystemRaw.equals("null", ignoreCase = true)) {
+        val existingRaw = if (currentSystemRaw.isNotBlank() && !currentSystemRaw.equals("null", ignoreCase = true)) {
             currentSystemRaw
         } else {
             readMilletNoRestrict(context)
@@ -254,6 +227,35 @@ object SystemProtectionHelper {
         return systemOk || secureFallbackOk
     }
 
+    fun togglePackageInMillet(
+        context: Context,
+        pkg: String,
+        currentSelection: Set<String>
+    ): Pair<Boolean, Set<String>> {
+        val currentMillet = parseMilletPackages(readMilletNoRestrict(context)).toSet()
+        val wasChecked = currentSelection.contains(pkg) || currentMillet.contains(pkg)
+        val nextSelection = if (wasChecked) {
+            currentSelection - pkg
+        } else {
+            currentSelection + pkg
+        }
+
+        val writeSettingsGranted = hasWriteSettings(context)
+        val writeSecureGranted = hasWriteSecureSettings(context)
+        if (!writeSettingsGranted && !writeSecureGranted) {
+            return false to nextSelection
+        }
+
+        val existingWithoutRemoved = if (wasChecked) {
+            currentMillet.filterNot { it == pkg }.joinToString(",")
+        } else {
+            readMilletNoRestrict(context)
+        }
+        val merged = mergeMilletPackages(existingWithoutRemoved, nextSelection)
+        val (ok, _) = writeMilletDirectly(context, merged)
+        return ok to nextSelection
+    }
+
     fun writeMilletDirectly(context: Context, mergedPackages: String): Pair<Boolean, Int> {
         val cr = context.contentResolver
         runCatching { Settings.System.putString(cr, MILLET_KEY, mergedPackages) }
@@ -265,17 +267,6 @@ object SystemProtectionHelper {
         return success to count
     }
 
-    fun isWirelessAdbEnabled(context: Context): Boolean {
-        val cr = context.contentResolver
-        val adbWifi = runCatching { Settings.Global.getInt(cr, "adb_wifi_enabled", 0) }.getOrDefault(0)
-        return adbWifi == 1
-    }
-
-    fun isBatteryOptimizationIgnored(context: Context): Boolean {
-        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return false
-        return pm.isIgnoringBatteryOptimizations(context.packageName)
-    }
-
     fun checkMiuiAutostart(context: Context): Pair<Boolean, Boolean> {
         return runCatching {
             val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
@@ -285,7 +276,6 @@ object SystemProtectionHelper {
                 Int::class.javaPrimitiveType,
                 String::class.java
             )
-            // MIUI OP_AUTO_START = 10008
             val mode = method.invoke(appOps, 10008, Process.myUid(), context.packageName) as Int
             true to (mode == AppOpsManager.MODE_ALLOWED)
         }.getOrElse {
@@ -306,7 +296,6 @@ object SystemProtectionHelper {
         val (autostartSupported, autostartGranted) = checkMiuiAutostart(context)
         val selfMaint = writeSettings || hasWriteSecureSettings(context)
         val gmsReady = entries.contains(GMS_PACKAGE) && entries.contains(VENDING_PACKAGE)
-        val wirelessOn = isWirelessAdbEnabled(context)
 
         return DeviceProtectionSnapshot(
             fcmZeroWhitelisted = fcmZeroWhitelisted,
@@ -318,7 +307,6 @@ object SystemProtectionHelper {
             automaticProtectionEnabled = autoProtectionEnabled,
             requiredGmsItemsReady = gmsReady,
             persistentNotificationActive = persistentNotificationActive,
-            wirelessAdbCurrentlyOn = wirelessOn,
             rawMilletNoRestrict = rawMillet
         )
     }
@@ -367,14 +355,6 @@ object SystemProtectionHelper {
         return bitmap.asImageBitmap()
     }
 
-    val FCM_HEARTBEAT_ACTIONS = listOf(
-        "com.google.android.intent.action.GTALK_HEARTBEAT",
-        "com.google.android.intent.action.MCS_MCS_CONNECTION_SERVICE",
-        "com.google.android.intent.action.MCS_MCS_CONNECTION_SERVICE_STARTED",
-        "com.google.android.gms.gcm.ACTION_CHECK_QUEUE",
-        "com.google.android.c2dm.intent.REGISTER"
-    )
-
     fun wakeFcmNow(context: Context): Int {
         var sentCount = 0
         FCM_HEARTBEAT_ACTIONS.forEach { action ->
@@ -391,31 +371,43 @@ object SystemProtectionHelper {
         return sentCount
     }
 
-    fun isGmsInstalled(context: Context): Boolean =
-        runCatching {
-            context.packageManager.getPackageInfo(GMS_PACKAGE, 0) != null
-        }.getOrDefault(false)
-
-    fun checkGmsConnectionStatus(context: Context): Map<String, Boolean> {
+    fun checkGmsAndLocationStatus(context: Context): GmsDiagnosticStatus {
         val pm = context.packageManager
-        val gms = runCatching { pm.getPackageInfo(GMS_PACKAGE, 0) != null }.getOrDefault(false)
-        val gsf = runCatching { pm.getPackageInfo("com.google.android.gsf", 0) != null }.getOrDefault(false)
+        val gmsInstalled = runCatching { pm.getPackageInfo(GMS_PACKAGE, 0) != null }.getOrDefault(false)
+        val gsfInstalled = runCatching { pm.getPackageInfo(GSF_PACKAGE, 0) != null }.getOrDefault(false)
+        val locationProviderReady = runCatching {
+            pm.getPackageInfo(LOCATION_PACKAGE, 0) != null || pm.getPackageInfo(FUSED_LOCATION_PACKAGE, 0) != null
+        }.getOrDefault(false)
+        val findMyDeviceReady = runCatching { pm.getPackageInfo(ADM_PACKAGE, 0) != null }.getOrDefault(false)
+
         val currentMillet = readMilletNoRestrict(context)
         val packages = parseMilletPackages(currentMillet)
-        val gmsWhitelisted = packages.contains(GMS_PACKAGE)
-        val gsfWhitelisted = packages.contains("com.google.android.gsf")
-        return mapOf(
-            "gms_installed" to gms,
-            "gsf_installed" to gsf,
-            "gms_whitelisted" to gmsWhitelisted,
-            "gsf_whitelisted" to gsfWhitelisted
+        val gmsWhitelisted = packages.contains(GMS_PACKAGE) && packages.contains(VENDING_PACKAGE)
+
+        return GmsDiagnosticStatus(
+            gmsInstalled = gmsInstalled,
+            gsfInstalled = gsfInstalled,
+            locationProviderReady = locationProviderReady,
+            findMyDeviceReady = findMyDeviceReady,
+            gmsWhitelistedInMillet = gmsWhitelisted,
+            totalWhitelistedCount = packages.size
         )
     }
 
-    fun openFcmDiagnostics(context: Context): Boolean {
+    fun launchFcmDiagnostics(context: Context): Boolean {
+        // Fire heartbeats first safely
+        wakeFcmNow(context)
+
         val candidates = listOf(
             Intent().apply {
                 component = ComponentName(GMS_PACKAGE, "com.google.android.gms.gcm.GcmDiagnostics")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            },
+            Intent("android.settings.GCM_DIAGNOSTICS").apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            },
+            Intent(Intent.ACTION_VIEW, Uri.parse("https://fcm.googleapis.com")).apply {
+                setPackage(GMS_PACKAGE)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             },
             Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
@@ -431,6 +423,28 @@ object SystemProtectionHelper {
             if (launched) return true
         }
         return false
+    }
+
+    fun openGmsBatteryAndLocationSettings(context: Context): Boolean {
+        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.parse("package:$GMS_PACKAGE")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return runCatching {
+            context.startActivity(intent)
+            true
+        }.getOrDefault(false)
+    }
+
+    fun openAppDetailsSettings(context: Context, packageName: String): Boolean {
+        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.parse("package:$packageName")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return runCatching {
+            context.startActivity(intent)
+            true
+        }.getOrDefault(false)
     }
 
     fun openMiuiAutostartSettings(context: Context) {
@@ -454,77 +468,6 @@ object SystemProtectionHelper {
         for (intent in intents) {
             if (runCatching { context.startActivity(intent); true }.getOrDefault(false)) {
                 return
-            }
-        }
-    }
-
-    fun openDeveloperSettings(context: Context) {
-        val devIntent = Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        val launched = runCatching {
-            context.startActivity(devIntent)
-            true
-        }.getOrDefault(false)
-        if (!launched) {
-            runCatching {
-                context.startActivity(Intent(Settings.ACTION_SETTINGS).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                })
-            }
-        }
-    }
-
-    fun requestIgnoreBatteryOptimizations(context: Context) {
-        val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-            data = Uri.parse("package:${context.packageName}")
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        runCatching { context.startActivity(intent) }.onFailure {
-            runCatching {
-                context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                })
-            }
-        }
-    }
-
-    suspend fun saveQrToGallery(context: Context): Result<String> = withContext(Dispatchers.IO) {
-        runCatching {
-            val bitmap = BitmapFactory.decodeResource(context.resources, R.drawable.qr_bank)
-                ?: error("Failed to decode QR drawable")
-            val filename = "FCM_Zero_VietQR_${System.currentTimeMillis()}.png"
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val values = ContentValues().apply {
-                    put(MediaStore.Images.Media.DISPLAY_NAME, filename)
-                    put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/FCM_Zero")
-                    put(MediaStore.Images.Media.IS_PENDING, 1)
-                }
-                val resolver = context.contentResolver
-                val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-                    ?: error("Could not create MediaStore entry")
-
-                resolver.openOutputStream(uri)?.use { out ->
-                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
-                } ?: error("Failed to open output stream")
-
-                values.clear()
-                values.put(MediaStore.Images.Media.IS_PENDING, 0)
-                resolver.update(uri, values, null, null)
-                "Pictures/FCM_Zero/$filename"
-            } else {
-                @Suppress("DEPRECATION")
-                val dir = File(
-                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
-                    "FCM_Zero"
-                ).apply { mkdirs() }
-                val file = File(dir, filename)
-                FileOutputStream(file).use { out ->
-                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
-                }
-                file.absolutePath
             }
         }
     }

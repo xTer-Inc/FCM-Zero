@@ -20,16 +20,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Memory
-import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.SettingsApplications
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
@@ -57,15 +56,14 @@ import com.example.ui.theme.MonoFontFamily
 fun DeviceScreen(
     strings: AppStrings,
     snapshot: DeviceProtectionSnapshot,
-    previewDonateTab: Boolean,
     onProtectNow: () -> Unit,
     onOpenMiuiAutostart: () -> Unit,
     onToggleAutoProtection: (Boolean) -> Unit,
     onTogglePersistentNotification: (Boolean) -> Unit,
-    onTogglePreviewDonate: (Boolean) -> Unit,
-    onGrantXiaomiFullPermissions: () -> Unit,
     onWakeFcmNow: () -> Unit,
     onOpenFcmDiagnostics: () -> Unit,
+    onOpenGmsBatterySettings: () -> Unit,
+    onCopyWhitelist: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLiquidPalette.current
@@ -80,7 +78,7 @@ fun DeviceScreen(
                 .widthIn(max = 640.dp)
                 .fillMaxSize()
                 .padding(horizontal = 16.dp),
-            contentPadding = PaddingValues(bottom = 16.dp),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 120.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // Hero Status Card
@@ -152,9 +150,6 @@ fun DeviceScreen(
                         GlowingPillButton(
                             text = strings.protectNowButton,
                             onClick = onProtectNow,
-                            accentBrush = Brush.horizontalGradient(
-                                listOf(heroColor, palette.accentCyan)
-                            ),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("protect_now_button")
@@ -163,7 +158,7 @@ fun DeviceScreen(
                 }
             }
 
-            // 2x3 Status Grid
+            // Status Grid 2x3
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
@@ -178,16 +173,16 @@ fun DeviceScreen(
                         )
                         StatusGridTile(
                             title = strings.gridAutostart,
-                            value = if (snapshot.autostartCheckSupported && snapshot.fcmZeroAutostartGranted) {
-                                strings.grantedLabel
+                            value = if (snapshot.fcmZeroAutostartGranted) {
+                                strings.yesLabel
+                            } else if (snapshot.autostartCheckSupported) {
+                                strings.noLabel
                             } else {
                                 strings.openMiuiAutostart
                             },
-                            isPositive = snapshot.autostartCheckSupported && snapshot.fcmZeroAutostartGranted,
+                            isPositive = snapshot.fcmZeroAutostartGranted,
                             onClick = onOpenMiuiAutostart,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("grid_autostart_tile")
+                            modifier = Modifier.weight(1f)
                         )
                     }
                     Row(
@@ -196,12 +191,12 @@ fun DeviceScreen(
                     ) {
                         StatusGridTile(
                             title = strings.gridSelfMaintenance,
-                            value = if (snapshot.selfMaintenanceGranted) {
+                            value = if (snapshot.writeSettingsGranted) {
                                 strings.grantedLabel
                             } else {
-                                strings.needsOneTimeAdb
+                                strings.noLabel
                             },
-                            isPositive = snapshot.selfMaintenanceGranted,
+                            isPositive = snapshot.writeSettingsGranted,
                             modifier = Modifier.weight(1f)
                         )
                         StatusGridTile(
@@ -227,7 +222,7 @@ fun DeviceScreen(
                         )
                         StatusGridTile(
                             title = strings.gridBackgroundMode,
-                            value = strings.foregroundServiceLabel,
+                            value = if (snapshot.persistentNotificationActive) strings.enabledLabel else strings.disabledLabel,
                             isPositive = snapshot.persistentNotificationActive,
                             modifier = Modifier.weight(1f)
                         )
@@ -235,23 +230,37 @@ fun DeviceScreen(
                 }
             }
 
-            // Current whitelist value card
+            // Current whitelist value card with Copy button
             item {
                 LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Filled.Memory,
-                                contentDescription = null,
-                                tint = palette.accentCyan,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = strings.currentWhitelistTitle,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Filled.Memory,
+                                    contentDescription = null,
+                                    tint = palette.accentCyan,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = strings.currentWhitelistTitle,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            IconButton(onClick = onCopyWhitelist) {
+                                Icon(
+                                    imageVector = Icons.Filled.ContentCopy,
+                                    contentDescription = "Copy Whitelist",
+                                    tint = palette.accentCyan,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                         Spacer(modifier = Modifier.height(10.dp))
                         Box(
@@ -265,7 +274,7 @@ fun DeviceScreen(
                         ) {
                             Text(
                                 text = snapshot.rawMilletNoRestrict.ifBlank { strings.currentWhitelistEmpty },
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
                                 color = if (snapshot.rawMilletNoRestrict.isNotBlank()) {
                                     palette.accentCyan
                                 } else {
@@ -305,19 +314,11 @@ fun DeviceScreen(
                             onCheckedChange = onTogglePersistentNotification,
                             testTag = "persistent_notification_switch"
                         )
-
-                        ToggleRow(
-                            title = strings.previewDonateTitle,
-                            subtitle = strings.previewDonateDesc,
-                            checked = previewDonateTab,
-                            onCheckedChange = onTogglePreviewDonate,
-                            testTag = "preview_donate_switch"
-                        )
                     }
                 }
             }
 
-            // Xiaomi Full System Permissions & Tools Card
+            // Diagnostic Tools Card
             item {
                 LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
                     Column(
@@ -330,61 +331,39 @@ fun DeviceScreen(
                             color = MaterialTheme.colorScheme.onSurface
                         )
 
-                        Button(
-                            onClick = onGrantXiaomiFullPermissions,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.tertiary,
-                                contentColor = MaterialTheme.colorScheme.onTertiary
-                            ),
-                            shape = RoundedCornerShape(16.dp),
+                        OutlinedButton(
+                            onClick = onOpenFcmDiagnostics,
+                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("grant_xiaomi_permissions_button")
+                                .height(46.dp)
                         ) {
-                            Icon(Icons.Filled.Security, contentDescription = null)
+                            Icon(Icons.Filled.Bolt, contentDescription = null, tint = palette.accentCyan)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = strings.grantXiaomiPermissionsButton,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        Text(
-                            text = strings.grantXiaomiPermissionsDesc,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.subtleText
-                        )
-
-                        Button(
-                            onClick = onWakeFcmNow,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                            ),
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("wake_fcm_button")
-                        ) {
-                            Icon(Icons.Filled.Bolt, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(strings.wakeFcmNowButton)
+                            Text(strings.openFcmDiagnosticsButton, color = palette.accentCyan)
                         }
 
                         OutlinedButton(
-                            onClick = onOpenFcmDiagnostics,
-                            shape = RoundedCornerShape(16.dp),
+                            onClick = onOpenGmsBatterySettings,
+                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("open_fcm_diagnostics_button")
+                                .height(46.dp)
                         ) {
-                            Icon(Icons.Filled.SettingsApplications, contentDescription = null)
+                            Icon(Icons.Filled.LocationOn, contentDescription = null, tint = palette.accentCyan)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text(strings.openFcmDiagnosticsButton)
+                            Text(strings.openGmsBatterySettingsButton, color = palette.accentCyan)
+                        }
+
+                        Button(
+                            onClick = onWakeFcmNow,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(46.dp)
+                                .testTag("wake_fcm_now_button")
+                        ) {
+                            Text(strings.wakeFcmNowButton)
                         }
                     }
                 }
@@ -416,7 +395,7 @@ fun DeviceScreen(
                             .fillMaxWidth()
                             .testTag("copyright_footer")
                     )
-                    Spacer(modifier = Modifier.height(100.dp))
+                    Spacer(modifier = Modifier.height(40.dp))
                 }
             }
         }
@@ -439,30 +418,25 @@ private fun StatusGridTile(
         onClick = onClick,
         modifier = modifier
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = if (isPositive) Icons.Filled.CheckCircle else Icons.Filled.NotificationsActive,
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = palette.subtleText,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Spacer(modifier = Modifier.height(8.dp))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.subtleText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = value,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.titleSmall.copy(fontFamily = MonoFontFamily),
                 fontWeight = FontWeight.Bold,
                 color = accent,
-                maxLines = 2,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
@@ -478,18 +452,19 @@ private fun ToggleRow(
     testTag: String
 ) {
     val palette = LocalLiquidPalette.current
+
     Row(
         modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface
             )
-            Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,

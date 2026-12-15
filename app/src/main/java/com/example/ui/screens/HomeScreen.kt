@@ -20,31 +20,29 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BatteryAlert
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DeveloperMode
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material.icons.filled.WifiTethering
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -57,18 +55,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.adb.FixExecutionSummary
-import com.example.adb.NsdDiscoveryState
-import com.example.adb.ShizukuStatus
 import com.example.system.DeviceProtectionSnapshot
+import com.example.system.GmsDiagnosticStatus
 import com.example.system.InstalledAppInfo
-import com.example.ui.AdbConnectionBadge
 import com.example.ui.AppStrings
 import com.example.ui.HomeUiState
-import com.example.ui.components.FirstLaunchSetupCard
 import com.example.ui.components.GlowingPillButton
 import com.example.ui.components.LiquidGlassCard
 import com.example.ui.theme.LocalLiquidPalette
@@ -78,32 +71,23 @@ import com.example.ui.theme.MonoFontFamily
 fun HomeScreen(
     strings: AppStrings,
     homeState: HomeUiState,
-    nsdState: NsdDiscoveryState,
-    shizukuStatus: ShizukuStatus,
-    adbBadge: AdbConnectionBadge,
     snapshot: DeviceProtectionSnapshot,
     selectedPackages: Set<String>,
-    onOpenPairingSheet: () -> Unit,
-    onClosePairingSheet: () -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onToggleShowSystemApps: () -> Unit,
     onTogglePackage: (String) -> Unit,
-    onUpdateHost: (String) -> Unit,
-    onUpdatePairingPort: (String) -> Unit,
-    onUpdateConnectPort: (String) -> Unit,
-    onUpdatePairingCode: (String) -> Unit,
-    onPairNow: () -> Unit,
-    onOpenDevOptions: () -> Unit,
-    onStartNotificationPairing: () -> Unit,
-    onRunAutoFullFix: () -> Unit,
-    onRunShizukuFix: () -> Unit,
-    onRequestUnrestrictedBackground: () -> Unit,
-    onRequestWriteSettingsAndXiaomi: () -> Unit,
-    onOpenXiaomiPermEditor: () -> Unit,
-    onDismissSecurityDialog: () -> Unit,
+    onLaunchFcmDiagnostics: () -> Unit,
+    onOpenGmsBatterySettings: () -> Unit,
+    onOpenAppDetails: (String) -> Unit,
+    onRequestWriteSettings: () -> Unit,
+    onRequestIgnoreBattery: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLiquidPalette.current
+
+    val milletPackages = remember(snapshot.rawMilletNoRestrict) {
+        com.example.system.SystemProtectionHelper.parseMilletPackages(snapshot.rawMilletNoRestrict).toSet()
+    }
 
     val filteredApps = remember(
         homeState.apps,
@@ -142,73 +126,32 @@ fun HomeScreen(
                 else -> {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(bottom = 140.dp),
+                        contentPadding = PaddingValues(top = 8.dp, bottom = 120.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        // 1. Wireless ADB Status Card
-                        item(key = "adb_status_card") {
-                            AdbStatusCard(
+                        // 1. Google Play Services FCM Diagnostics & Continuous GPS Card
+                        item(key = "fcm_diagnostics_card") {
+                            FcmDiagnosticsCard(
                                 strings = strings,
-                                adbBadge = adbBadge,
-                                nsdState = nsdState,
-                                shizukuStatus = shizukuStatus,
-                                isBusy = homeState.fixProgress != null,
-                                onClick = onOpenPairingSheet,
-                                onStartNotificationPairing = onStartNotificationPairing,
-                                onRunShizukuFix = onRunShizukuFix
+                                gmsStatus = homeState.gmsStatus,
+                                onLaunchFcmDiagnostics = onLaunchFcmDiagnostics,
+                                onOpenGmsBatterySettings = onOpenGmsBatterySettings
                             )
                         }
 
-                        // 2. Live Progress Banner if running
-                        if (homeState.fixProgress != null) {
-                            item(key = "fix_progress_banner") {
-                                homeState.fixProgress?.let { prog ->
-                                    LiquidGlassCard(
-                                        elevated = true,
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Column(modifier = Modifier.padding(16.dp)) {
-                                            Text(
-                                                text = strings.applyingProgressTitle,
-                                                style = MaterialTheme.typography.titleMedium,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                            Spacer(modifier = Modifier.height(6.dp))
-                                            Text(
-                                                text = prog.currentLabel,
-                                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily),
-                                                color = palette.accentCyan
-                                            )
-                                            Spacer(modifier = Modifier.height(10.dp))
-                                            LinearProgressIndicator(
-                                                progress = {
-                                                    (prog.stepIndex.toFloat() / prog.totalSteps.coerceAtLeast(1)).coerceIn(0f, 1f)
-                                                },
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .height(6.dp)
-                                                    .clip(CircleShape)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // 3. First-Launch Setup Card if needed
+                        // 2. Clean First-Launch Setup Card if Write Settings or Battery needed
                         if (snapshot.needsFirstLaunchSetup) {
-                            item(key = "first_launch_setup_card") {
-                                FirstLaunchSetupCard(
+                            item(key = "clean_setup_card") {
+                                CleanFirstLaunchCard(
                                     strings = strings,
                                     snapshot = snapshot,
-                                    onRequestUnrestrictedBackground = onRequestUnrestrictedBackground,
-                                    onRequestWriteSettingsAndXiaomi = onRequestWriteSettingsAndXiaomi,
-                                    onOpenXiaomiPermEditor = onOpenXiaomiPermEditor
+                                    onRequestWriteSettings = onRequestWriteSettings,
+                                    onRequestIgnoreBattery = onRequestIgnoreBattery
                                 )
                             }
                         }
 
-                        // 4. Search + Filter Card
+                        // 3. Search + Filter Card
                         item(key = "search_filter_card") {
                             LiquidGlassCard(
                                 modifier = Modifier.fillMaxWidth(),
@@ -257,6 +200,10 @@ fun HomeScreen(
                                                     style = MaterialTheme.typography.labelMedium
                                                 )
                                             },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = palette.accentCyan.copy(alpha = 0.25f),
+                                                selectedLabelColor = palette.accentCyan
+                                            ),
                                             modifier = Modifier.testTag("filter_system_apps_chip")
                                         )
 
@@ -270,7 +217,7 @@ fun HomeScreen(
                             }
                         }
 
-                        // 5. App List Items or Empty State
+                        // 4. App List Items or Empty State
                         if (filteredApps.isEmpty()) {
                             item(key = "empty_apps_card") {
                                 LiquidGlassCard(
@@ -299,20 +246,22 @@ fun HomeScreen(
                             }
                         } else {
                             items(filteredApps, key = { it.packageName }) { app ->
-                                AppSelectionRow(
+                                AppItemRow(
                                     app = app,
-                                    checked = selectedPackages.contains(app.packageName),
-                                    onToggle = { onTogglePackage(app.packageName) }
+                                    checked = selectedPackages.contains(app.packageName) ||
+                                        milletPackages.contains(app.packageName),
+                                    onToggle = { onTogglePackage(app.packageName) },
+                                    onOpenDetails = { onOpenAppDetails(app.packageName) }
                                 )
                             }
                         }
 
-                        // 6. Copyright Footer inside LazyColumn
+                        // 5. Copyright Footer inside LazyColumn
                         item(key = "home_copyright_footer") {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(top = 12.dp, bottom = 40.dp),
+                                    .padding(top = 16.dp, bottom = 32.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Text(
@@ -326,219 +275,257 @@ fun HomeScreen(
                     }
                 }
             }
+        }
+    }
+}
 
-            // Glowing Pill Action CTA pinned cleanly above the bottom bar
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .padding(bottom = 92.dp)
+@Composable
+private fun FcmDiagnosticsCard(
+    strings: AppStrings,
+    gmsStatus: GmsDiagnosticStatus,
+    onLaunchFcmDiagnostics: () -> Unit,
+    onOpenGmsBatterySettings: () -> Unit
+) {
+    val palette = LocalLiquidPalette.current
+
+    LiquidGlassCard(
+        elevated = true,
+        cornerRadius = 24.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(18.dp)) {
+            // Header Row with Host Status
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                GlowingPillButton(
-                    text = strings.applyFullFixButton(selectedPackages.size),
-                    onClick = onRunAutoFullFix,
-                    enabled = homeState.fixProgress == null,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("apply_full_fix_button")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(palette.accentCyan.copy(alpha = 0.2f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Bolt,
+                            contentDescription = null,
+                            tint = palette.accentCyan,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            text = strings.fcmDiagnosticsCardTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = strings.fcmDiagnosticsSubtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.subtleText
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Status Grid Pills
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                StatusBadgePill(
+                    icon = Icons.Filled.CheckCircle,
+                    label = "mtalk.google.com:5228",
+                    color = palette.statusGreen,
+                    modifier = Modifier.weight(1f)
+                )
+                StatusBadgePill(
+                    icon = Icons.Filled.MyLocation,
+                    label = "GPS & Location Hub",
+                    color = palette.accentCyan,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                StatusBadgePill(
+                    icon = Icons.Filled.Shield,
+                    label = "ADM (Tìm thiết bị)",
+                    color = palette.statusGreen,
+                    modifier = Modifier.weight(1f)
+                )
+                StatusBadgePill(
+                    icon = Icons.Filled.Tune,
+                    label = strings.gmsWhitelistedLabel(gmsStatus.totalWhitelistedCount),
+                    color = palette.accentCyan,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Primary Button: Launch Native GMS FCM Diagnostics Screen
+            GlowingPillButton(
+                text = strings.launchFcmDiagnosticsButton,
+                onClick = onLaunchFcmDiagnostics,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("launch_fcm_diagnostics_button")
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Secondary Button: Open GMS App Info for Battery "No restrictions" and Location "All the time"
+            OutlinedButton(
+                onClick = onOpenGmsBatterySettings,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("open_gms_battery_settings_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.LocationOn,
+                    contentDescription = null,
+                    tint = palette.accentCyan,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = strings.openGmsBatterySettingsButton,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = palette.accentCyan
                 )
             }
         }
     }
+}
 
-    if (homeState.isPairingSheetOpen) {
-        WirelessPairingDialog(
-            strings = strings,
-            homeState = homeState,
-            nsdState = nsdState,
-            onDismiss = onClosePairingSheet,
-            onUpdateHost = onUpdateHost,
-            onUpdatePairingPort = onUpdatePairingPort,
-            onUpdateConnectPort = onUpdateConnectPort,
-            onUpdatePairingCode = onUpdatePairingCode,
-            onPairNow = onPairNow,
-            onOpenDevOptions = onOpenDevOptions,
-            onStartNotificationPairing = onStartNotificationPairing
+@Composable
+private fun StatusBadgePill(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    color: androidx.compose.ui.graphics.Color,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(color.copy(alpha = 0.12f))
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = color,
+            modifier = Modifier.size(14.dp)
         )
-    }
-
-    homeState.fixSummaryDialog?.let { summary ->
-        SecurityCompletionDialog(
-            strings = strings,
-            summary = summary,
-            onVerifyTurnOffDevOptions = {
-                onDismissSecurityDialog()
-                onOpenDevOptions()
-            },
-            onOpenDevOptions = onOpenDevOptions,
-            onDismiss = onDismissSecurityDialog
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
 
 @Composable
-private fun AdbStatusCard(
+private fun CleanFirstLaunchCard(
     strings: AppStrings,
-    adbBadge: AdbConnectionBadge,
-    nsdState: NsdDiscoveryState,
-    shizukuStatus: ShizukuStatus,
-    isBusy: Boolean,
-    onClick: () -> Unit,
-    onStartNotificationPairing: () -> Unit,
-    onRunShizukuFix: () -> Unit
+    snapshot: DeviceProtectionSnapshot,
+    onRequestWriteSettings: () -> Unit,
+    onRequestIgnoreBattery: () -> Unit
 ) {
     val palette = LocalLiquidPalette.current
-    val (badgeLabel, subtitle, statusColor, icon) = when (adbBadge) {
-        AdbConnectionBadge.ReadyPaired -> Quad(
-            strings.adbReadyPaired,
-            strings.adbStatusSubtitleReady,
-            palette.accentCyan,
-            Icons.Filled.WifiTethering
-        )
-        AdbConnectionBadge.DisconnectedSafeForBanking -> Quad(
-            strings.adbDisconnectedSafe,
-            strings.adbStatusSubtitleSafe,
-            palette.statusGreen,
-            Icons.Filled.VerifiedUser
-        )
-        AdbConnectionBadge.TapToPair -> Quad(
-            strings.adbTapToPair,
-            strings.adbStatusSubtitlePair,
-            palette.statusAmber,
-            Icons.Filled.Link
-        )
-    }
 
     LiquidGlassCard(
         elevated = true,
-        onClick = onClick,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("adb_status_card")
+        cornerRadius = 20.dp,
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(46.dp)
-                        .clip(CircleShape)
-                        .background(statusColor.copy(alpha = 0.18f))
-                        .border(1.dp, statusColor.copy(alpha = 0.65f), CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = badgeLabel,
-                        tint = statusColor,
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Filled.Warning,
+                    contentDescription = null,
+                    tint = palette.statusAmber,
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Column {
                     Text(
-                        text = badgeLabel,
+                        text = strings.setupCardTitle,
                         style = MaterialTheme.typography.titleMedium,
-                        color = statusColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
-                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = subtitle,
+                        text = strings.setupCardSubtitle,
                         style = MaterialTheme.typography.bodySmall,
-                        color = palette.subtleText,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    nsdState.connectEndpoint?.let { ep ->
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "mDNS: ${ep.host}:${ep.port}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.accentCyan
-                        )
-                    }
-                    if (shizukuStatus.isServiceRunning) {
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = strings.shizukuReadyLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.statusGreen
-                        )
-                    }
-                }
-            }
-
-            if (adbBadge != AdbConnectionBadge.ReadyPaired) {
-                OutlinedButton(
-                    onClick = onStartNotificationPairing,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("start_notification_pairing_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.WifiTethering,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = strings.notificationPairingButton,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        color = palette.subtleText
                     )
                 }
             }
 
-            // 1-Tap Shizuku Fallback Pill Button (Zero-Error Backup)
-            val shizukuAccent = if (shizukuStatus.isServiceRunning) palette.statusGreen else palette.accentCyan
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(shizukuAccent.copy(alpha = if (shizukuStatus.isServiceRunning) 0.18f else 0.10f))
-                    .border(
-                        width = 1.dp,
-                        color = shizukuAccent.copy(alpha = if (shizukuStatus.isServiceRunning) 0.70f else 0.38f),
-                        shape = RoundedCornerShape(24.dp)
-                    )
-                    .clickable(enabled = !isBusy, onClick = onRunShizukuFix)
-                    .padding(horizontal = 16.dp)
-                    .testTag("shizuku_fallback_button"),
-                contentAlignment = Alignment.Center
-            ) {
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Step 1: Battery
+            if (!snapshot.batteryOptimizationIgnored) {
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Bolt,
-                        contentDescription = strings.shizukuFallbackButton,
-                        tint = shizukuAccent,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = strings.shizukuFallbackButton,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (shizukuStatus.isServiceRunning) shizukuAccent else MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        text = strings.setupBatteryStepLabel,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f)
                     )
+                    Button(
+                        onClick = onRequestIgnoreBattery,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.testTag("grant_battery_button")
+                    ) {
+                        Text(strings.setupBatteryButton, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+
+            // Step 2: Write Settings
+            if (!snapshot.writeSettingsGranted) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = strings.setupWriteSettingsStepLabel,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Button(
+                        onClick = onRequestWriteSettings,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.testTag("grant_write_settings_button")
+                    ) {
+                        Text(strings.setupWriteSettingsButton, style = MaterialTheme.typography.labelSmall)
+                    }
                 }
             }
         }
@@ -546,18 +533,16 @@ private fun AdbStatusCard(
 }
 
 @Composable
-private fun AppSelectionRow(
+private fun AppItemRow(
     app: InstalledAppInfo,
     checked: Boolean,
-    onToggle: () -> Unit
+    onToggle: () -> Unit,
+    onOpenDetails: () -> Unit
 ) {
     val palette = LocalLiquidPalette.current
-    val iconBitmap = app.iconBitmap
 
     LiquidGlassCard(
-        cornerRadius = 18.dp,
-        elevated = checked,
-        onClick = onToggle,
+        cornerRadius = 16.dp,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("app_row_${app.packageName}")
@@ -568,300 +553,94 @@ private fun AppSelectionRow(
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (iconBitmap != null) {
+            // Checkbox for instant toggle into MILLET_NO_RESTRICT_APP
+            Checkbox(
+                checked = checked,
+                onCheckedChange = { onToggle() },
+                modifier = Modifier.testTag("app_checkbox_${app.packageName}")
+            )
+
+            Spacer(modifier = Modifier.width(4.dp))
+
+            // App Icon
+            if (app.iconBitmap != null) {
                 Image(
-                    bitmap = iconBitmap,
+                    bitmap = app.iconBitmap,
                     contentDescription = app.label,
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(42.dp)
                         .clip(RoundedCornerShape(10.dp))
                 )
             } else {
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(42.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(MaterialTheme.colorScheme.primaryContainer),
+                        .background(palette.glassFillElevated),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Shield,
-                        contentDescription = app.label,
-                        tint = MaterialTheme.colorScheme.primary
+                    Text(
+                        text = app.label.take(1),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = palette.accentCyan
                     )
                 }
             }
 
             Spacer(modifier = Modifier.width(12.dp))
 
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = app.label,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+            // Label & Package (tap row to open App Info & Battery Settings)
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable(onClick = onOpenDetails)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = app.label,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (app.isSystemApp) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "SYS",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
+                            color = palette.subtleText,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(palette.subtleText.copy(alpha = 0.15f))
+                                .padding(horizontal = 4.dp, vertical = 1.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = app.packageName,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily),
                     color = palette.subtleText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
 
-            Checkbox(
-                checked = checked,
-                onCheckedChange = { onToggle() },
-                modifier = Modifier.testTag("app_checkbox_${app.packageName}")
-            )
+            Spacer(modifier = Modifier.width(8.dp))
+
+            // 1-Tap App Details / Battery Button
+            IconButton(
+                onClick = onOpenDetails,
+                modifier = Modifier.testTag("app_details_button_${app.packageName}")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.OpenInNew,
+                    contentDescription = "Open App Details & Battery Settings",
+                    tint = palette.accentCyan,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
         }
     }
 }
-
-@Composable
-private fun WirelessPairingDialog(
-    strings: AppStrings,
-    homeState: HomeUiState,
-    nsdState: NsdDiscoveryState,
-    onDismiss: () -> Unit,
-    onUpdateHost: (String) -> Unit,
-    onUpdatePairingPort: (String) -> Unit,
-    onUpdateConnectPort: (String) -> Unit,
-    onUpdatePairingCode: (String) -> Unit,
-    onPairNow: () -> Unit,
-    onOpenDevOptions: () -> Unit,
-    onStartNotificationPairing: () -> Unit
-) {
-    val palette = LocalLiquidPalette.current
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = strings.pairingDialogTitle,
-                style = MaterialTheme.typography.titleLarge
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = strings.pairingDialogSubtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = palette.subtleText
-                )
-
-                Button(
-                    onClick = onStartNotificationPairing,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("notification_pairing_dev_button")
-                ) {
-                    Icon(Icons.Filled.WifiTethering, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(strings.notificationPairingButton)
-                }
-
-                Text(
-                    text = strings.notificationPairingHint,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.accentCyan
-                )
-
-                OutlinedButton(
-                    onClick = onOpenDevOptions,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("open_dev_options_pairing_button")
-                ) {
-                    Icon(Icons.Filled.DeveloperMode, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(strings.openDevOptionsButton)
-                }
-
-                nsdState.pairingEndpoint?.let { ep ->
-                    Text(
-                        text = "${strings.pairingEndpointLabel}: ${ep.host}:${ep.port}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.accentCyan
-                    )
-                }
-                nsdState.connectEndpoint?.let { ep ->
-                    Text(
-                        text = "${strings.connectEndpointLabel}: ${ep.host}:${ep.port}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.statusGreen
-                    )
-                }
-
-                OutlinedTextField(
-                    value = homeState.manualHost,
-                    onValueChange = onUpdateHost,
-                    label = { Text(strings.hostLabel) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = homeState.manualPairingPort,
-                        onValueChange = onUpdatePairingPort,
-                        label = { Text(strings.pairingPortLabel) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = homeState.manualConnectPort,
-                        onValueChange = onUpdateConnectPort,
-                        label = { Text(strings.connectPortLabel) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                OutlinedTextField(
-                    value = homeState.pairingCode,
-                    onValueChange = onUpdatePairingCode,
-                    label = { Text(strings.pairingCodeLabel) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("pairing_code_input")
-                )
-
-                homeState.pairingError?.let { err ->
-                    Text(
-                        text = err,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = palette.statusRed
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = onPairNow,
-                enabled = !homeState.isPairingInProgress,
-                modifier = Modifier.testTag("pair_now_button")
-            ) {
-                if (homeState.isPairingInProgress) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(strings.pairingInProgress)
-                } else {
-                    Text(strings.pairNowButton)
-                }
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(strings.closeLabel)
-            }
-        }
-    )
-}
-
-@Composable
-private fun SecurityCompletionDialog(
-    strings: AppStrings,
-    summary: FixExecutionSummary,
-    onVerifyTurnOffDevOptions: () -> Unit,
-    onOpenDevOptions: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    val palette = LocalLiquidPalette.current
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        icon = {
-            Icon(
-                imageVector = if (summary.securityDebuggingLocked) Icons.Filled.Warning else Icons.Filled.Lock,
-                contentDescription = strings.securityDialogTitle,
-                tint = if (summary.securityDebuggingLocked) palette.statusAmber else palette.statusGreen,
-                modifier = Modifier.size(32.dp)
-            )
-        },
-        title = {
-            Text(
-                text = if (summary.securityDebuggingLocked) "Cần bật Cài đặt bảo mật" else strings.securityDialogTitle,
-                style = MaterialTheme.typography.titleLarge
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                if (summary.securityDebuggingLocked) {
-                    Text(
-                        text = strings.securityDebuggingPrompt,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = palette.statusAmber,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-                Text(
-                    text = strings.securityDialogBody,
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                Text(
-                    text = strings.securityVerifiedItems,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                summary.logs.forEach { logLine ->
-                    val isLock = logLine.contains("SECURITY LOCK", ignoreCase = true) || logLine.contains("WARN")
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = if (isLock) Icons.Filled.Warning else Icons.Filled.CheckCircle,
-                            contentDescription = null,
-                            tint = if (isLock) palette.statusAmber else palette.statusGreen,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = logLine,
-                            style = MaterialTheme.typography.labelSmall
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            if (summary.securityDebuggingLocked) {
-                Button(
-                    onClick = {
-                        onDismiss()
-                        onOpenDevOptions()
-                    },
-                    modifier = Modifier.testTag("security_debugging_button")
-                ) {
-                    Text(strings.securityDebuggingButton)
-                }
-            } else {
-                Button(
-                    onClick = onVerifyTurnOffDevOptions,
-                    modifier = Modifier.testTag("verify_turn_off_dev_button")
-                ) {
-                    Text(strings.verifyTurnOffDevButton)
-                }
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(strings.closeLabel)
-            }
-        }
-    )
-}
-
-private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)

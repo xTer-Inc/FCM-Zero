@@ -29,7 +29,9 @@ data class LiquidGlassPalette(
     val accentCyan: Color,
     val accentMagenta: Color,
     val subtleText: Color
-)
+) {
+    val cardGlass: Color get() = glassFillElevated
+}
 
 private val DarkLiquidPalette = LiquidGlassPalette(
     isDark = true,

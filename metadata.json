@@ -1,6 +1,6 @@
 {
   "name": "FCM Zero",
-  "description": "Quiet FCM notification protection for Xiaomi HyperOS & MIUI using a temporary auto-closing Wireless ADB session.",
+  "description": "Quiet FCM & GPS notification protection for Xiaomi HyperOS & MIUI using clean SetEdit-style System table management and native GMS diagnostics.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

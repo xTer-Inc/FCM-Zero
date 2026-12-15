@@ -16,8 +16,8 @@ android {
     applicationId = "com.xter.fcmzero"
     minSdk = 24
     targetSdk = 36
-    versionCode = 135
-    versionName = "1.3.5"
+    versionCode = 136
+    versionName = "1.3.6"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -62,7 +62,6 @@ android {
   buildFeatures {
     compose = true
     buildConfig = true
-    aidl = true
   }
   testOptions { unitTests { isIncludeAndroidResources = true } }
   dependenciesInfo {
@@ -123,10 +122,10 @@ dependencies {
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
   implementation(libs.androidx.work.runtime.ktx)
-  implementation(libs.conscrypt.android)
-  implementation(libs.shizuku.api)
-  implementation(libs.shizuku.provider)
-  implementation(libs.libadb.android)
+  // implementation(libs.conscrypt.android)
+  // implementation(libs.shizuku.api)
+  // implementation(libs.shizuku.provider)
+  // implementation(libs.libadb.android)
   // implementation(libs.logging.interceptor)
   // implementation(libs.moshi.kotlin)
   // implementation(libs.okhttp)

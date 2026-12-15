@@ -72,9 +72,15 @@ class PreferencesRepository(private val context: Context) {
         context.dataStore.edit { it[Keys.AUTO_PROTECTION] = enabled }
     }
 
+    suspend fun setAutoProtectionEnabled(enabled: Boolean) = setAutoProtection(enabled)
+
     suspend fun setPersistentNotification(enabled: Boolean) {
         context.dataStore.edit { it[Keys.PERSISTENT_NOTIFICATION] = enabled }
     }
+
+    suspend fun setPersistentNotificationEnabled(enabled: Boolean) = setPersistentNotification(enabled)
+
+    suspend fun setIsDarkTheme(isDark: Boolean) = setDarkTheme(isDark)
 
     suspend fun setPaired(paired: Boolean) {
         context.dataStore.edit { it[Keys.IS_PAIRED] = paired }

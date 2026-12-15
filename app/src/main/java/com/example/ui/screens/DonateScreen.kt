@@ -108,6 +108,27 @@ fun saveQrToCacheAndGetUri(context: android.content.Context): Uri? {
     }.getOrNull()
 }
 
+fun saveQrBitmapToGallery(context: android.content.Context): Boolean {
+    return runCatching {
+        val bitmap = android.graphics.BitmapFactory.decodeResource(context.resources, R.drawable.qr_bank)
+            ?: return@runCatching false
+        val filename = "fcm_zero_qr_${System.currentTimeMillis()}.png"
+        val values = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, filename)
+            put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, android.os.Environment.DIRECTORY_PICTURES)
+            }
+        }
+        val uri = context.contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            ?: return@runCatching false
+        context.contentResolver.openOutputStream(uri)?.use { out ->
+            bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+        }
+        true
+    }.getOrDefault(false)
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DonateScreen(

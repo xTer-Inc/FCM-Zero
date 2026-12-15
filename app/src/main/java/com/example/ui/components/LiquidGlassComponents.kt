@@ -26,9 +26,11 @@ import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.VolunteerActivism
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -285,6 +287,7 @@ fun LiquidGlassBottomBar(
     val palette = LocalLiquidPalette.current
     val tabs = buildList {
         add(MainTab.Home)
+        add(MainTab.SetEdit)
         add(MainTab.Device)
         if (showDonateTab) add(MainTab.Donate)
     }
@@ -339,6 +342,11 @@ fun LiquidGlassBottomBar(
                             if (selected) Icons.Filled.Home else Icons.Outlined.Home,
                             strings.tabHome,
                             "nav_tab_home"
+                        )
+                        MainTab.SetEdit -> Triple(
+                            if (selected) Icons.Filled.Tune else Icons.Outlined.Tune,
+                            strings.tabSetEdit,
+                            "nav_tab_setedit"
                         )
                         MainTab.Device -> Triple(
                             if (selected) Icons.Filled.Security else Icons.Outlined.Security,

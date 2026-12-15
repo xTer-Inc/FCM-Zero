@@ -1,9 +1,7 @@
 package com.example
 
-import com.example.adb.AdbDiscoveryCoordinator
-import com.example.adb.AdbEndpoint
-import com.example.adb.FixExecutionSummary
-import com.example.adb.NsdDiscoveryState
+import com.example.setedit.SettingItem
+import com.example.setedit.SettingTable
 import com.example.system.SystemProtectionHelper
 import com.example.system.VietnamRegionDetector
 import com.example.ui.AppLanguage
@@ -15,7 +13,6 @@ import com.example.ui.screens.TRANSFER_APP_OPTIONS
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Locale
@@ -23,111 +20,43 @@ import java.util.Locale
 class ExampleUnitTest {
 
     @Test
-    fun `xiaomi startup runtime permissions include GET_INSTALLED_APPS`() {
+    fun `clean SetEdit startup runtime permissions exclude dangerous and restricted permissions`() {
         val perms = SystemProtectionHelper.getStartupRuntimePermissions().toList()
-        assertTrue(perms.contains(SystemProtectionHelper.PERMISSION_GET_INSTALLED_APPS))
+        // Must NOT declare GET_INSTALLED_APPS or SYSTEM_ALERT_WINDOW at startup runtime
+        assertFalse(perms.contains("com.android.permission.GET_INSTALLED_APPS"))
+        assertFalse(perms.contains("android.permission.SYSTEM_ALERT_WINDOW"))
     }
 
     @Test
-    fun `discovery coordinator overwrites, clears ports, and publishes fix summary`() {
-        AdbDiscoveryCoordinator.updateStateSnapshot(
-            NsdDiscoveryState(
-                isScanning = true,
-                pairingEndpoint = AdbEndpoint("adb-pair", "127.0.0.1", 37111)
-            )
-        )
-        assertEquals("127.0.0.1", AdbDiscoveryCoordinator.latestDiscoveredHost)
-        assertEquals(37111, AdbDiscoveryCoordinator.latestDiscoveredPort)
+    fun `setEdit repository models table types and items correctly`() {
+        assertEquals("System", SettingTable.SYSTEM.title)
+        assertEquals("Global", SettingTable.GLOBAL.title)
+        assertEquals("Secure", SettingTable.SECURE.title)
 
-        AdbDiscoveryCoordinator.updateStateSnapshot(
-            NsdDiscoveryState(
-                isScanning = true,
-                pairingEndpoint = AdbEndpoint("adb-pair", "192.168.1.50", 42999)
-            )
+        val item = SettingItem(
+            name = SystemProtectionHelper.MILLET_KEY,
+            value = "com.xter.fcmzero,com.google.android.gms",
+            table = SettingTable.SYSTEM
         )
-        assertEquals("192.168.1.50", AdbDiscoveryCoordinator.latestDiscoveredHost)
-        assertEquals(42999, AdbDiscoveryCoordinator.latestDiscoveredPort)
-
-        AdbDiscoveryCoordinator.updateStateSnapshot(
-            NsdDiscoveryState(
-                isScanning = true,
-                pairingEndpoint = null
-            )
-        )
-        assertNull(AdbDiscoveryCoordinator.latestDiscoveredHost)
-        assertNull(AdbDiscoveryCoordinator.latestDiscoveredPort)
-
-        val summary = FixExecutionSummary(
-            grantedPackages = listOf("com.xter.fcmzero", "com.google.android.gms"),
-            logs = listOf("OK"),
-            writeSecureSettingsGranted = true,
-            wirelessAdbDisabledByShell = true
-        )
-        AdbDiscoveryCoordinator.publishFixSummary(summary)
-        assertEquals(summary, AdbDiscoveryCoordinator.pendingFixSummary.value)
-        AdbDiscoveryCoordinator.consumeFixSummary()
-        assertNull(AdbDiscoveryCoordinator.pendingFixSummary.value)
+        assertEquals("MILLET_NO_RESTRICT_APP", item.name)
+        assertEquals(SettingTable.SYSTEM, item.table)
+        assertTrue(item.value.contains("com.xter.fcmzero"))
     }
 
     @Test
-    fun `localized strings support English, Vietnamese, Shizuku, and Xiaomi labels`() {
-        val en = getAppStrings(AppLanguage.EN)
-        val vi = getAppStrings(AppLanguage.VI)
-        assertEquals("FCM Zero", en.appTitle)
-        assertEquals("FCM Zero", vi.appTitle)
-        assertEquals("Connect via Shizuku (Backup)", en.shizukuFallbackButton)
-        assertEquals("Kết nối qua Shizuku (Dự phòng)", vi.shizukuFallbackButton)
-        assertEquals("Grant Full System Permissions (Xiaomi)", en.grantXiaomiPermissionsButton)
-        assertEquals("Cấp Full Quyền Hệ Thống (Xiaomi)", vi.grantXiaomiPermissionsButton)
-        assertTrue(en.applyFullFixButton(3).contains("3"))
-        assertTrue(vi.applyFullFixButton(3).contains("3"))
-    }
-
-    @Test
-    fun `direct reply pairing parser handles code only and port code formats`() {
-        val codeOnly = AdbDiscoveryCoordinator.parsePairingReplyInput(
-            rawInput = "482910",
-            fallbackHost = "127.0.0.1",
-            fallbackPort = 37451
-        )
-        assertNotNull(codeOnly)
-        assertEquals("127.0.0.1", codeOnly?.host)
-        assertEquals(37451, codeOnly?.port)
-        assertEquals("482910", codeOnly?.code)
-
-        val spaceSeparated = AdbDiscoveryCoordinator.parsePairingReplyInput(
-            rawInput = "39124 654321",
-            fallbackHost = "127.0.0.1",
-            fallbackPort = null
-        )
-        assertNotNull(spaceSeparated)
-        assertEquals(39124, spaceSeparated?.port)
-        assertEquals("654321", spaceSeparated?.code)
-
-        val colonSeparated = AdbDiscoveryCoordinator.parsePairingReplyInput(
-            rawInput = "41234:112233",
-            fallbackHost = "192.168.1.10",
-            fallbackPort = null
-        )
-        assertNotNull(colonSeparated)
-        assertEquals("192.168.1.10", colonSeparated?.host)
-        assertEquals(41234, colonSeparated?.port)
-        assertEquals("112233", colonSeparated?.code)
-
-        assertNull(
-            AdbDiscoveryCoordinator.parsePairingReplyInput(
-                rawInput = "12345",
-                fallbackHost = "127.0.0.1",
-                fallbackPort = 37451
-            )
-        )
-        assertNull(
-            AdbDiscoveryCoordinator.parsePairingReplyInput(
-                rawInput = "482910",
-                fallbackHost = "127.0.0.1",
-                fallbackPort = null
-            )
-        )
+    fun `base millet packages contain all essential Google GMS, Location, Adm, and SetEdit packages`() {
+        val base = SystemProtectionHelper.BASE_MILLET_PACKAGES
+        assertTrue(base.contains(SystemProtectionHelper.APP_PACKAGE))
+        assertTrue(base.contains(SystemProtectionHelper.GMS_PACKAGE))
+        assertTrue(base.contains("com.google.android.gms.persistent"))
+        assertTrue(base.contains(SystemProtectionHelper.GSF_PACKAGE))
+        assertTrue(base.contains(SystemProtectionHelper.LOCATION_PACKAGE))
+        assertTrue(base.contains(SystemProtectionHelper.FUSED_LOCATION_PACKAGE))
+        assertTrue(base.contains(SystemProtectionHelper.ADM_PACKAGE))
+        assertTrue(base.contains("com.google.android.apps.maps"))
+        assertTrue(base.contains(SystemProtectionHelper.VENDING_PACKAGE))
+        assertTrue(base.contains("io.github.muntashirakon.setedit"))
+        assertTrue(base.contains("com.github.android"))
     }
 
     @Test
@@ -197,17 +126,31 @@ class ExampleUnitTest {
     }
 
     @Test
-    fun `v135 strings reference MILLET_NO_RESTRICT_APP, setup note, and copyright footer`() {
+    fun `v136 localized strings support 8 languages and new SetEdit and FCM diagnostic features`() {
+        val languages = AppLanguage.values()
+        assertEquals(8, languages.size)
+
+        for (lang in languages) {
+            val strings = getAppStrings(lang)
+            assertEquals("FCM Zero", strings.appTitle)
+            assertEquals("© 2026 xTer", strings.copyrightFooter)
+            assertNotNull(strings.tabHome)
+            assertNotNull(strings.tabSetEdit)
+            assertNotNull(strings.tabDevice)
+            assertNotNull(strings.tabDonate)
+            assertNotNull(strings.fcmDiagnosticsCardTitle)
+            assertNotNull(strings.setEditTitle)
+        }
+
         val en = getAppStrings(AppLanguage.EN)
         val vi = getAppStrings(AppLanguage.VI)
+        assertEquals("SetEdit", en.tabSetEdit)
+        assertEquals("SetEdit", vi.tabSetEdit)
+        assertTrue(en.fcmDiagnosticsCardTitle.contains("FCM"))
+        assertTrue(vi.fcmDiagnosticsCardTitle.contains("FCM"))
         assertTrue(en.currentWhitelistTitle.contains("MILLET_NO_RESTRICT_APP"))
         assertTrue(vi.currentWhitelistTitle.contains("MILLET_NO_RESTRICT_APP"))
-        assertTrue(en.autoOverwriteMilletSuccessToast.contains("MILLET_NO_RESTRICT_APP"))
-        assertTrue(vi.autoOverwriteMilletSuccessToast.contains("MILLET_NO_RESTRICT_APP"))
         assertTrue(vi.setupRestrictedNote.contains("Cho phép cài đặt bị hạn chế"))
-        assertTrue(vi.quickTransferButton.contains("Chuyển khoản nhanh"))
-        assertEquals("© 2026 xTer", en.copyrightFooter)
-        assertEquals("© 2026 xTer", vi.copyrightFooter)
     }
 
     @Test
