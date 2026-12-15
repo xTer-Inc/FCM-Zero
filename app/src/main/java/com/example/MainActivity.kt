@@ -25,7 +25,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -40,9 +42,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.system.SystemProtectionHelper
 import com.example.ui.FcmZeroViewModel
 import com.example.ui.MainTab
+import com.example.ui.components.LanguagePickerDialog
 import com.example.ui.components.LiquidGlassBottomBar
 import com.example.ui.components.LiquidGlassTopBar
 import com.example.ui.components.LiquidMeshBackground
+import com.example.ui.resolveLanguage
 import com.example.ui.getAppStrings
 import com.example.ui.screens.DeviceScreen
 import com.example.ui.screens.DonateScreen
@@ -123,10 +127,12 @@ fun FcmZeroApp(
     val isVietnamRegion by viewModel.isVietnamRegion.collectAsStateWithLifecycle()
     val shouldRequestStartupXiaomi by viewModel.shouldRequestStartupXiaomiPermissions.collectAsStateWithLifecycle()
 
-    val strings = remember(prefs.isVietnamese) { getAppStrings(prefs.isVietnamese) }
+    val currentLang = remember(prefs.appLanguage) { resolveLanguage(prefs.appLanguage) }
+    val strings = remember(currentLang) { getAppStrings(currentLang) }
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    var showLanguagePicker by remember { mutableStateOf(false) }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -189,9 +195,9 @@ fun FcmZeroApp(
                     Column(modifier = Modifier.fillMaxSize()) {
                         LiquidGlassTopBar(
                             strings = strings,
-                            isVietnamese = prefs.isVietnamese,
+                            appLanguage = currentLang,
                             isDarkTheme = prefs.isDarkTheme,
-                            onToggleLanguage = viewModel::toggleLanguage,
+                            onToggleLanguage = { showLanguagePicker = true },
                             onToggleTheme = viewModel::toggleTheme
                         )
 
@@ -237,7 +243,7 @@ fun FcmZeroApp(
                                             viewModel.startNotificationPairingAndOpenDevSettings()
                                         }
                                     },
-                                    onRunAutoFullFix = viewModel::runAutoFullFix,
+                                    onRunAutoFullFix = viewModel::runFixForSelectedApps,
                                     onRunShizukuFix = viewModel::runFullFixViaShizuku,
                                     onRequestUnrestrictedBackground = viewModel::requestUnrestrictedBackground,
                                     onRequestWriteSettingsAndXiaomi = viewModel::requestWriteSettingsAndXiaomiPermissions,
@@ -294,5 +300,16 @@ fun FcmZeroApp(
                 }
             }
         }
+    }
+
+    if (showLanguagePicker) {
+        LanguagePickerDialog(
+            strings = strings,
+            currentLanguageCode = currentLang.code,
+            onSelectLanguage = { lang ->
+                viewModel.setAppLanguage(lang)
+            },
+            onDismiss = { showLanguagePicker = false }
+        )
     }
 }

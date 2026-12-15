@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import androidx.core.content.FileProvider
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -62,35 +64,48 @@ import com.example.ui.AppStrings
 import com.example.ui.components.GlowingPillButton
 import com.example.ui.components.LiquidGlassCard
 import com.example.ui.theme.LocalLiquidPalette
-import java.net.URLEncoder
+import java.io.File
+import java.io.FileOutputStream
 
 const val BANK_BIN = "970422"
 const val BANK_ACCOUNT_NO = "0394783249"
 const val BANK_ACCOUNT_NAME = "TRAN HUNG NGUYEN"
-private const val DONATE_TRANSFER_NOTE = "Ung ho FCM Zero xTer"
 
-data class VietQrBankApp(
-    val bankId: String,
+data class TransferAppOption(
+    val packageName: String?,
     val displayName: String,
     val subtitle: String
 )
 
-val SUPPORTED_VIETQR_BANKS: List<VietQrBankApp> = listOf(
-    VietQrBankApp("mb", "MB Bank", "Ngân hàng Quân Đội"),
-    VietQrBankApp("vcb", "Vietcombank", "VCB Digibank"),
-    VietQrBankApp("icb", "VietinBank", "VietinBank iPay"),
-    VietQrBankApp("tcb", "Techcombank", "Techcombank Mobile"),
-    VietQrBankApp("bidv", "BIDV", "BIDV SmartBanking"),
-    VietQrBankApp("acb", "ACB", "ACB ONE"),
-    VietQrBankApp("tpb", "TPBank", "TPBank Mobile"),
-    VietQrBankApp("vpb", "VPBank", "VPBank NEO"),
-    VietQrBankApp("momo", "MoMo", "Ví điện tử MoMo"),
-    VietQrBankApp("zalopay", "ZaloPay", "Ví điện tử ZaloPay")
+val TRANSFER_APP_OPTIONS: List<TransferAppOption> = listOf(
+    TransferAppOption("com.mservice.momotransfer", "MoMo", "Ví điện tử MoMo"),
+    TransferAppOption("vn.com.vng.zalopay", "ZaloPay", "Ví điện tử ZaloPay"),
+    TransferAppOption("com.mbmobile", "MB Bank", "Ngân hàng Quân Đội"),
+    TransferAppOption("com.VCB", "Vietcombank", "VCB Digibank"),
+    TransferAppOption("com.vietinbank.ipay", "VietinBank", "VietinBank iPay"),
+    TransferAppOption("vn.com.techcombank.bb.app", "Techcombank", "Techcombank Mobile"),
+    TransferAppOption("com.vnpay.bidv", "BIDV", "BIDV SmartBanking"),
+    TransferAppOption("mobile.acb.com.vn", "ACB", "ACB ONE"),
+    TransferAppOption("com.tpb.mb.gprsandroid", "TPBank", "TPBank Mobile"),
+    TransferAppOption("com.vnpay.vpbankonline", "VPBank", "VPBank NEO"),
+    TransferAppOption(null, "Chia sẻ QR sang App khác", "System Share (Messenger, Zalo, Gmail...)")
 )
 
-fun buildVietQrDeeplink(bankId: String): String {
-    val encodedNote = URLEncoder.encode(DONATE_TRANSFER_NOTE, "UTF-8").replace("+", "%20")
-    return "https://dl.vietqr.io/pay?app=$bankId&ba=$BANK_ACCOUNT_NO@$BANK_BIN&tn=$encodedNote"
+fun saveQrToCacheAndGetUri(context: android.content.Context): Uri? {
+    return runCatching {
+        val bitmap = android.graphics.BitmapFactory.decodeResource(context.resources, R.drawable.qr_bank)
+            ?: return@runCatching null
+        val cacheDir = File(context.cacheDir, "qr_share").apply { mkdirs() }
+        val file = File(cacheDir, "fcm_zero_qr_transfer.png")
+        FileOutputStream(file).use { out ->
+            bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+        }
+        FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            file
+        )
+    }.getOrNull()
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -283,26 +298,60 @@ fun DonateScreen(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(SUPPORTED_VIETQR_BANKS, key = { it.bankId }) { bank ->
+                    items(TRANSFER_APP_OPTIONS, key = { it.displayName }) { appOpt ->
                         LiquidGlassCard(
                             cornerRadius = 16.dp,
                             onClick = {
                                 showBankSheet = false
-                                val url = buildVietQrDeeplink(bank.bankId)
-                                val launched = runCatching {
-                                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
-                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                val qrUri = saveQrToCacheAndGetUri(context)
+                                if (qrUri == null) {
+                                    onShowMessage(strings.openBankAppErrorToast)
+                                    return@LiquidGlassCard
+                                }
+                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "image/png"
+                                    putExtra(Intent.EXTRA_STREAM, qrUri)
+                                    putExtra(Intent.EXTRA_TEXT, "STK: $BANK_ACCOUNT_NO ($BANK_ACCOUNT_NAME - MB Bank)\nNội dung: Ung ho FCM Zero xTer")
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    appOpt.packageName?.let { pkg ->
+                                        setPackage(pkg)
                                     }
-                                    context.startActivity(intent)
+                                }
+                                val launched = runCatching {
+                                    if (appOpt.packageName != null) {
+                                        // Try direct package intent first
+                                        context.startActivity(
+                                            Intent(shareIntent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        )
+                                    } else {
+                                        context.startActivity(
+                                            Intent.createChooser(shareIntent, "Chia sẻ QR chuyển khoản").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        )
+                                    }
                                     true
-                                }.getOrDefault(false)
+                                }.getOrElse {
+                                    // Fallback to general chooser if specific package is not installed
+                                    runCatching {
+                                        val chooser = Intent.createChooser(
+                                            Intent(Intent.ACTION_SEND).apply {
+                                                type = "image/png"
+                                                putExtra(Intent.EXTRA_STREAM, qrUri)
+                                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                            },
+                                            "Chia sẻ QR chuyển khoản"
+                                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        context.startActivity(chooser)
+                                        true
+                                    }.getOrDefault(false)
+                                }
+
                                 if (!launched) {
                                     onShowMessage(strings.openBankAppErrorToast)
                                 }
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .testTag("bank_item_${bank.bankId}")
+                                .testTag("transfer_app_${appOpt.displayName}")
                         ) {
                             Row(
                                 modifier = Modifier
@@ -318,8 +367,8 @@ fun DonateScreen(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.AccountBalance,
-                                        contentDescription = bank.displayName,
+                                        imageVector = if (appOpt.packageName != null) Icons.Filled.AccountBalance else Icons.Filled.Share,
+                                        contentDescription = appOpt.displayName,
                                         tint = palette.accentCyan,
                                         modifier = Modifier.size(20.dp)
                                     )
@@ -327,13 +376,13 @@ fun DonateScreen(
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = bank.displayName,
+                                        text = appOpt.displayName,
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
-                                        text = bank.subtitle,
+                                        text = appOpt.subtitle,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = palette.subtleText
                                     )

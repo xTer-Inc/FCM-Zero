@@ -151,7 +151,7 @@ fun LiquidGlassCard(
 @Composable
 fun LiquidGlassTopBar(
     strings: AppStrings,
-    isVietnamese: Boolean,
+    appLanguage: com.example.ui.AppLanguage,
     isDarkTheme: Boolean,
     onToggleLanguage: () -> Unit,
     onToggleTheme: () -> Unit,
@@ -245,7 +245,7 @@ fun LiquidGlassTopBar(
                 modifier = Modifier.testTag("language_toggle_button")
             ) {
                 Text(
-                    text = if (isVietnamese) "VI" else "EN",
+                    text = appLanguage.code.uppercase(java.util.Locale.ROOT),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)

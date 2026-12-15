@@ -81,6 +81,9 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
     val preferences: StateFlow<UserPreferences> = prefsRepo.preferencesFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, UserPreferences())
 
+    private fun currentStrings(): AppStrings = getAppStrings(resolveLanguage(preferences.value.appLanguage))
+    private fun stringsFor(prefs: UserPreferences): AppStrings = getAppStrings(resolveLanguage(prefs.appLanguage))
+
     val nsdState: StateFlow<NsdDiscoveryState> = nsdDiscovery.state
 
     private val _shizukuStatus = MutableStateFlow(ShizukuStatus())
@@ -160,7 +163,7 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
                 executeShizukuBatchFix()
             } else {
                 viewModelScope.launch {
-                    val strings = getAppStrings(preferences.value.isVietnamese)
+                    val strings = currentStrings()
                     _events.emit(strings.shizukuPermissionDeniedToast)
                 }
             }
@@ -265,15 +268,77 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun setAppLanguage(language: AppLanguage) {
+        viewModelScope.launch {
+            prefsRepo.setAppLanguage(language.code)
+        }
+    }
+
     fun toggleLanguage() {
         viewModelScope.launch {
-            prefsRepo.setVietnamese(!preferences.value.isVietnamese)
+            val current = resolveLanguage(preferences.value.appLanguage)
+            val next = when (current) {
+                AppLanguage.VI -> AppLanguage.EN
+                AppLanguage.EN -> AppLanguage.ZH
+                AppLanguage.ZH -> AppLanguage.JA
+                AppLanguage.JA -> AppLanguage.KO
+                AppLanguage.KO -> AppLanguage.ES
+                AppLanguage.ES -> AppLanguage.FR
+                AppLanguage.FR -> AppLanguage.RU
+                AppLanguage.RU -> AppLanguage.VI
+            }
+            prefsRepo.setAppLanguage(next.code)
         }
     }
 
     fun toggleTheme() {
         viewModelScope.launch {
             prefsRepo.setDarkTheme(!preferences.value.isDarkTheme)
+        }
+    }
+
+    fun runFixForSelectedApps() {
+        val ctx = getApplication<Application>()
+        val selected = preferences.value.selectedPackages
+        if (selected.isEmpty()) return
+
+        val hasAdbOrShizuku = nsdState.value.connectEndpoint != null ||
+            preferences.value.isPaired ||
+            shizukuExecutor.getStatus().isServiceRunning
+
+        viewModelScope.launch {
+            // Always update MILLET_NO_RESTRICT_APP locally first
+            SystemProtectionHelper.enforceMilletWhitelistLocally(ctx, selected)
+            if (!preferences.value.autoProtectionEnabled) {
+                prefsRepo.setAutoProtection(true)
+                ProtectionSyncWorker.schedule(ctx)
+            }
+
+            if (hasAdbOrShizuku) {
+                if (nsdState.value.connectEndpoint != null) {
+                    runAutoFullFix()
+                } else {
+                    runFullFixViaShizuku()
+                }
+            } else {
+                // Fallback: open App Info / Battery Saver / MIUI Perm Editor for each selected app
+                var launchedCount = 0
+                selected.forEach { pkg ->
+                    val opened = runCatching {
+                        val intent = android.content.Intent(
+                            android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            android.net.Uri.parse("package:$pkg")
+                        ).apply {
+                            addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        ctx.startActivity(intent)
+                        true
+                    }.getOrDefault(false)
+                    if (opened) launchedCount++
+                }
+                val strings = getAppStrings(resolveLanguage(preferences.value.appLanguage))
+                _events.emit("Đã mở cài đặt cho $launchedCount ứng dụng để cấp quyền thủ công!")
+            }
         }
     }
 
@@ -351,7 +416,7 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
             val result = pairingClient.pair(host, port, code)
             result.onSuccess {
                 prefsRepo.setPaired(true)
-                val strings = getAppStrings(preferences.value.isVietnamese)
+                val strings = currentStrings()
                 _homeState.update {
                     it.copy(
                         isPairingInProgress = false,
@@ -411,7 +476,7 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
         _shizukuStatus.value = status
         if (!status.isServiceRunning) {
             viewModelScope.launch {
-                val strings = getAppStrings(preferences.value.isVietnamese)
+                val strings = currentStrings()
                 _events.emit(strings.shizukuNotRunningToast)
             }
             return
@@ -420,7 +485,7 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
             val requested = shizukuExecutor.requestPermission()
             if (!requested) {
                 viewModelScope.launch {
-                    val strings = getAppStrings(preferences.value.isVietnamese)
+                    val strings = currentStrings()
                     _events.emit(strings.shizukuNotRunningToast)
                 }
             }
@@ -491,7 +556,7 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
                 }
                 refreshSnapshot()
                 if (updated) {
-                    val strings = getAppStrings(preferences.value.isVietnamese)
+                    val strings = currentStrings()
                     _events.emit(strings.protectNowSuccessToast)
                 }
             }
@@ -560,7 +625,7 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
                     ProtectionSyncWorker.schedule(ctx)
                 }
                 if (wroteOk && (!hadRequiredBefore || !prefs.autoProtectionEnabled)) {
-                    val strings = getAppStrings(prefs.isVietnamese)
+                    val strings = stringsFor(prefs)
                     _events.emit(strings.autoOverwriteMilletSuccessToast)
                 }
             }
@@ -603,7 +668,7 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
     fun wakeFcmNow() {
         viewModelScope.launch {
             SystemProtectionHelper.wakeFcmNow(getApplication())
-            val strings = getAppStrings(preferences.value.isVietnamese)
+            val strings = currentStrings()
             _events.emit(strings.fcmWakeSentToast)
         }
     }
@@ -612,7 +677,7 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
         val opened = SystemProtectionHelper.openFcmDiagnostics(getApplication())
         if (!opened) {
             viewModelScope.launch {
-                val strings = getAppStrings(preferences.value.isVietnamese)
+                val strings = currentStrings()
                 _events.emit(strings.fcmDiagnosticsMissingToast)
             }
         }
@@ -637,7 +702,7 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
         )
         if (openedMiui && fallbackAllowed) {
             viewModelScope.launch {
-                val strings = getAppStrings(preferences.value.isVietnamese)
+                val strings = currentStrings()
                 _events.emit(strings.xiaomiPermissionsOpenedToast)
             }
         }
@@ -654,14 +719,14 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
         _homeState.update { it.copy(isPairingSheetOpen = false) }
         SystemProtectionHelper.openDeveloperSettings(ctx)
         viewModelScope.launch {
-            val strings = getAppStrings(preferences.value.isVietnamese)
+            val strings = currentStrings()
             _events.emit(strings.notificationPairingStartedToast)
         }
     }
 
     fun saveDonateQrToGallery() {
         viewModelScope.launch {
-            val strings = getAppStrings(preferences.value.isVietnamese)
+            val strings = currentStrings()
             SystemProtectionHelper.saveQrToGallery(getApplication())
                 .onSuccess { path ->
                     _events.emit(strings.qrSavedSuccess(path))

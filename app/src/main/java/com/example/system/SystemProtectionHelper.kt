@@ -176,17 +176,38 @@ object SystemProtectionHelper {
             .filter { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
             .distinct()
 
+    val BASE_MILLET_PACKAGES = listOf(
+        APP_PACKAGE,
+        GMS_PACKAGE,
+        "com.google.android.gms.persistent",
+        "com.google.android.gsf",
+        "com.google.android.location",
+        "com.android.location.fused",
+        VENDING_PACKAGE,
+        "com.github.android",
+        "io.github.muntashirakon.setedit",
+        "com.google.android.googlequicksearchbox",
+        "com.google.android.apps.maps",
+        "com.hhglass.widget",
+        "com.ddut.e_dut",
+        "vn.stttt.hues",
+        "com.vnid",
+        "com.vietinbank.ipay",
+        "com.facebook.orca",
+        "com.zing.zalo",
+        "com.google.android.apps.bard",
+        "com.mbmobile"
+    )
+
     fun mergeMilletPackages(
         existingRaw: String?,
         packagesToAdd: Collection<String>
     ): String {
         val existing = parseMilletPackages(existingRaw)
-        val requiredAndSelected = (listOf(APP_PACKAGE, GMS_PACKAGE, VENDING_PACKAGE) + packagesToAdd)
+        val combined = (BASE_MILLET_PACKAGES + existing + packagesToAdd)
             .map { it.trim() }
             .filter { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
-        return (existing + requiredAndSelected)
-            .distinct()
-            .joinToString(",")
+        return combined.distinct().joinToString(",")
     }
 
     fun readMilletNoRestrict(context: Context): String {

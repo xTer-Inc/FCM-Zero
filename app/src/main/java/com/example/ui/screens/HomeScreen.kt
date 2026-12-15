@@ -123,143 +123,80 @@ fun HomeScreen(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
     ) {
-        Column(
+        Box(
             modifier = Modifier
                 .widthIn(max = 640.dp)
                 .fillMaxSize()
                 .padding(horizontal = 16.dp)
         ) {
-            // Wireless ADB Status Card
-            AdbStatusCard(
-                strings = strings,
-                adbBadge = adbBadge,
-                nsdState = nsdState,
-                shizukuStatus = shizukuStatus,
-                isBusy = homeState.fixProgress != null,
-                onClick = onOpenPairingSheet,
-                onStartNotificationPairing = onStartNotificationPairing,
-                onRunShizukuFix = onRunShizukuFix
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Live Progress Banner if running
-            AnimatedVisibility(visible = homeState.fixProgress != null) {
-                homeState.fixProgress?.let { prog ->
-                    LiquidGlassCard(
-                        elevated = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 12.dp)
+            when {
+                homeState.isLoadingApps -> {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Text(
-                                text = strings.applyingProgressTitle,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = prog.currentLabel,
-                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily),
-                                color = palette.accentCyan
-                            )
-                            Spacer(modifier = Modifier.height(10.dp))
-                            LinearProgressIndicator(
-                                progress = {
-                                    (prog.stepIndex.toFloat() / prog.totalSteps.coerceAtLeast(1)).coerceIn(0f, 1f)
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(6.dp)
-                                    .clip(CircleShape)
-                            )
-                        }
+                        CircularProgressIndicator()
                     }
                 }
-            }
-
-            // Search + Filter Card
-            LiquidGlassCard(
-                modifier = Modifier.fillMaxWidth(),
-                cornerRadius = 20.dp
-            ) {
-                Column(modifier = Modifier.padding(12.dp)) {
-                    OutlinedTextField(
-                        value = homeState.searchQuery,
-                        onValueChange = onSearchQueryChange,
-                        placeholder = {
-                            Text(
-                                text = strings.searchAppsHint,
-                                style = MaterialTheme.typography.bodyMedium
+                else -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = 140.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        // 1. Wireless ADB Status Card
+                        item(key = "adb_status_card") {
+                            AdbStatusCard(
+                                strings = strings,
+                                adbBadge = adbBadge,
+                                nsdState = nsdState,
+                                shizukuStatus = shizukuStatus,
+                                isBusy = homeState.fixProgress != null,
+                                onClick = onOpenPairingSheet,
+                                onStartNotificationPairing = onStartNotificationPairing,
+                                onRunShizukuFix = onRunShizukuFix
                             )
-                        },
-                        leadingIcon = {
-                            Icon(Icons.Filled.Search, contentDescription = strings.searchAppsHint)
-                        },
-                        trailingIcon = {
-                            if (homeState.searchQuery.isNotEmpty()) {
-                                IconButton(onClick = { onSearchQueryChange("") }) {
-                                    Icon(Icons.Filled.Close, contentDescription = strings.closeLabel)
+                        }
+
+                        // 2. Live Progress Banner if running
+                        if (homeState.fixProgress != null) {
+                            item(key = "fix_progress_banner") {
+                                homeState.fixProgress?.let { prog ->
+                                    LiquidGlassCard(
+                                        elevated = true,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(modifier = Modifier.padding(16.dp)) {
+                                            Text(
+                                                text = strings.applyingProgressTitle,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Spacer(modifier = Modifier.height(6.dp))
+                                            Text(
+                                                text = prog.currentLabel,
+                                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily),
+                                                color = palette.accentCyan
+                                            )
+                                            Spacer(modifier = Modifier.height(10.dp))
+                                            LinearProgressIndicator(
+                                                progress = {
+                                                    (prog.stepIndex.toFloat() / prog.totalSteps.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                                },
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(6.dp)
+                                                    .clip(CircleShape)
+                                            )
+                                        }
+                                    }
                                 }
                             }
-                        },
-                        singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("app_search_input")
-                    )
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        FilterChip(
-                            selected = homeState.showSystemApps,
-                            onClick = onToggleShowSystemApps,
-                            label = {
-                                Text(
-                                    text = if (homeState.showSystemApps) strings.filterAllApps else strings.filterUserApps,
-                                    style = MaterialTheme.typography.labelMedium
-                                )
-                            },
-                            modifier = Modifier.testTag("filter_system_apps_chip")
-                        )
-
-                        Text(
-                            text = strings.selectedAppsCount(selectedPackages.size),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = palette.accentCyan
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // App List + Bottom Action Space
-            Box(modifier = Modifier.weight(1f)) {
-                when {
-                    homeState.isLoadingApps -> {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            CircularProgressIndicator()
                         }
-                    }
-                    filteredApps.isEmpty() -> {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .verticalScroll(rememberScrollState()),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            if (snapshot.needsFirstLaunchSetup) {
+
+                        // 3. First-Launch Setup Card if needed
+                        if (snapshot.needsFirstLaunchSetup) {
+                            item(key = "first_launch_setup_card") {
                                 FirstLaunchSetupCard(
                                     strings = strings,
                                     snapshot = snapshot,
@@ -267,60 +204,99 @@ fun HomeScreen(
                                     onRequestWriteSettingsAndXiaomi = onRequestWriteSettingsAndXiaomi,
                                     onOpenXiaomiPermEditor = onOpenXiaomiPermEditor
                                 )
-                                Spacer(modifier = Modifier.height(10.dp))
                             }
-                            LiquidGlassCard(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 6.dp)
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(24.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Search,
-                                        contentDescription = null,
-                                        tint = palette.subtleText,
-                                        modifier = Modifier.size(36.dp)
-                                    )
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Text(
-                                        text = strings.noAppsFound,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        color = palette.subtleText
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Text(
-                                text = strings.copyrightFooter,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f),
-                                modifier = Modifier.testTag("copyright_footer")
-                            )
-                            Spacer(modifier = Modifier.height(160.dp))
                         }
-                    }
-                    else -> {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(bottom = 76.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            if (snapshot.needsFirstLaunchSetup) {
-                                item(key = "first_launch_setup_card") {
-                                    FirstLaunchSetupCard(
-                                        strings = strings,
-                                        snapshot = snapshot,
-                                        onRequestUnrestrictedBackground = onRequestUnrestrictedBackground,
-                                        onRequestWriteSettingsAndXiaomi = onRequestWriteSettingsAndXiaomi,
-                                        onOpenXiaomiPermEditor = onOpenXiaomiPermEditor
+
+                        // 4. Search + Filter Card
+                        item(key = "search_filter_card") {
+                            LiquidGlassCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                cornerRadius = 20.dp
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp)) {
+                                    OutlinedTextField(
+                                        value = homeState.searchQuery,
+                                        onValueChange = onSearchQueryChange,
+                                        placeholder = {
+                                            Text(
+                                                text = strings.searchAppsHint,
+                                                style = MaterialTheme.typography.bodyMedium
+                                            )
+                                        },
+                                        leadingIcon = {
+                                            Icon(Icons.Filled.Search, contentDescription = strings.searchAppsHint)
+                                        },
+                                        trailingIcon = {
+                                            if (homeState.searchQuery.isNotEmpty()) {
+                                                IconButton(onClick = { onSearchQueryChange("") }) {
+                                                    Icon(Icons.Filled.Close, contentDescription = strings.closeLabel)
+                                                }
+                                            }
+                                        },
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(16.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("app_search_input")
                                     )
+
+                                    Spacer(modifier = Modifier.height(8.dp))
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        FilterChip(
+                                            selected = homeState.showSystemApps,
+                                            onClick = onToggleShowSystemApps,
+                                            label = {
+                                                Text(
+                                                    text = if (homeState.showSystemApps) strings.filterAllApps else strings.filterUserApps,
+                                                    style = MaterialTheme.typography.labelMedium
+                                                )
+                                            },
+                                            modifier = Modifier.testTag("filter_system_apps_chip")
+                                        )
+
+                                        Text(
+                                            text = strings.selectedAppsCount(selectedPackages.size),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = palette.accentCyan
+                                        )
+                                    }
                                 }
                             }
+                        }
+
+                        // 5. App List Items or Empty State
+                        if (filteredApps.isEmpty()) {
+                            item(key = "empty_apps_card") {
+                                LiquidGlassCard(
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(24.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Search,
+                                            contentDescription = null,
+                                            tint = palette.subtleText,
+                                            modifier = Modifier.size(36.dp)
+                                        )
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Text(
+                                            text = strings.noAppsFound,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            color = palette.subtleText
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
                             items(filteredApps, key = { it.packageName }) { app ->
                                 AppSelectionRow(
                                     app = app,
@@ -328,42 +304,43 @@ fun HomeScreen(
                                     onToggle = { onTogglePackage(app.packageName) }
                                 )
                             }
-                            item(key = "home_copyright_footer") {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = 8.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Text(
-                                        text = strings.copyrightFooter,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f),
-                                        modifier = Modifier.testTag("copyright_footer")
-                                    )
-                                    Spacer(modifier = Modifier.height(100.dp))
-                                }
+                        }
+
+                        // 6. Copyright Footer inside LazyColumn
+                        item(key = "home_copyright_footer") {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 12.dp, bottom = 40.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = strings.copyrightFooter,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f),
+                                    modifier = Modifier.testTag("copyright_footer")
+                                )
                             }
                         }
                     }
                 }
+            }
 
-                // Glowing Pill Action CTA pinned cleanly above the bottom bar
-                Box(
+            // Glowing Pill Action CTA pinned cleanly above the bottom bar
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(bottom = 92.dp)
+            ) {
+                GlowingPillButton(
+                    text = strings.applyFullFixButton(selectedPackages.size),
+                    onClick = onRunAutoFullFix,
+                    enabled = homeState.fixProgress == null,
                     modifier = Modifier
-                        .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .padding(bottom = 92.dp)
-                ) {
-                    GlowingPillButton(
-                        text = strings.applyFullFixButton(selectedPackages.size),
-                        onClick = onRunAutoFullFix,
-                        enabled = homeState.fixProgress == null,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("apply_full_fix_button")
-                    )
-                }
+                        .testTag("apply_full_fix_button")
+                )
             }
         }
     }

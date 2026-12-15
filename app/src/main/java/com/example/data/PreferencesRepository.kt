@@ -3,6 +3,7 @@ package com.example.data
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -12,7 +13,8 @@ import java.util.Locale
 private val Context.dataStore by preferencesDataStore(name = "fcm_zero_prefs")
 
 data class UserPreferences(
-    val isVietnamese: Boolean = Locale.getDefault().language.equals("vi", ignoreCase = true),
+    val appLanguage: String = "",
+    val isVietnamese: Boolean = false,
     val isDarkTheme: Boolean = true,
     val selectedPackages: Set<String> = emptySet(),
     val autoProtectionEnabled: Boolean = false,
@@ -25,6 +27,7 @@ data class UserPreferences(
 class PreferencesRepository(private val context: Context) {
 
     private object Keys {
+        val APP_LANGUAGE = stringPreferencesKey("app_language")
         val IS_VIETNAMESE = booleanPreferencesKey("is_vietnamese")
         val IS_DARK_THEME = booleanPreferencesKey("is_dark_theme")
         val SELECTED_PACKAGES = stringSetPreferencesKey("selected_packages")
@@ -36,9 +39,10 @@ class PreferencesRepository(private val context: Context) {
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.dataStore.data.map { prefs ->
-        val defaultVi = Locale.getDefault().language.equals("vi", ignoreCase = true)
+        val lang = prefs[Keys.APP_LANGUAGE] ?: ""
         UserPreferences(
-            isVietnamese = prefs[Keys.IS_VIETNAMESE] ?: defaultVi,
+            appLanguage = lang,
+            isVietnamese = lang.equals("vi", ignoreCase = true) || (lang.isEmpty() && Locale.getDefault().language.equals("vi", ignoreCase = true)),
             isDarkTheme = prefs[Keys.IS_DARK_THEME] ?: true,
             selectedPackages = prefs[Keys.SELECTED_PACKAGES] ?: emptySet(),
             autoProtectionEnabled = prefs[Keys.AUTO_PROTECTION] ?: false,
@@ -49,8 +53,11 @@ class PreferencesRepository(private val context: Context) {
         )
     }
 
-    suspend fun setVietnamese(isVi: Boolean) {
-        context.dataStore.edit { it[Keys.IS_VIETNAMESE] = isVi }
+    suspend fun setAppLanguage(code: String) {
+        context.dataStore.edit {
+            it[Keys.APP_LANGUAGE] = code
+            it[Keys.IS_VIETNAMESE] = code.equals("vi", ignoreCase = true)
+        }
     }
 
     suspend fun setDarkTheme(isDark: Boolean) {
