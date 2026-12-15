@@ -31,16 +31,16 @@ jobs:
         run: ./gradlew assembleDebug
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk FCM-Zero-v1.3.5.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk FCM-Zero-v1.3.6.apk
 
       - name: Create GitHub Release with APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.3.5.${{ github.run_number }}
-          name: FCM Zero v1.3.5 (Build ${{ github.run_number }})
+          tag_name: v1.3.6.${{ github.run_number }}
+          name: FCM Zero v1.3.6 (Build ${{ github.run_number }})
           body: |
-            ### Có gì mới trong FCM Zero v1.3.5:
-            - **Đồng bộ trọn vẹn cơ chế giữ kết nối FCM liên tục & bố cục trực quan:** Sao chép chính xác thuật toán duy trì nhịp tim FCM (GTALK/MCS Heartbeat), quy trình cấp quyền HyperOS/MIUI và luồng tối ưu thông báo đẩy, mở khóa miễn phí 100% không giới hạn mã máy.
-            - **Tối ưu pin nền (0% chạy ngầm gây ấm máy):** Hoạt động theo cơ chế sự kiện thụ động chuẩn xác, không tiêu tốn pin chờ.
-            - **Bảo toàn danh sách `MILLET_NO_RESTRICT_APP`:** Tự động ghi trực tiếp vào `Settings.System`, giữ nguyên `io.github.muntashirakon.setedit`, bộ dịch vụ Google Play Services và ứng dụng người dùng.
-          files: FCM-Zero-v1.3.5.apk
+            ### Có gì mới trong FCM Zero v1.3.6:
+            - **Kiến trúc quyền sạch chuẩn SetEdit:** Không bị HyperOS khóa *Cài đặt bị hạn chế (Restricted settings)* khi cài từ file APK ngoài; gạt bật *Sửa cài đặt hệ thống* ngay lập tức.
+            - **Mở trực tiếp màn hình Chẩn đoán FCM (`mtalk.google.com:5228`) & Fix GPS liên tục:** Bảo vệ trọn bộ dịch vụ Google Play Services, Location (`location.fused`) và Trung tâm tìm thiết bị (`apps.adm`) trong `MILLET_NO_RESTRICT_APP` để thông báo và chia sẻ vị trí hoạt động 24/7 không ngắt quãng.
+            - **Tích hợp sẵn trình chỉnh sửa SetEdit ngay cạnh Trang chủ:** Duyệt và chỉnh sửa trực tiếp bảng `System`, `Global`, `Secure` ngay bên trong ứng dụng.
+          files: FCM-Zero-v1.3.6.apk
