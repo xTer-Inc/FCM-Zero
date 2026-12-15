@@ -31,16 +31,17 @@ jobs:
         run: ./gradlew assembleDebug
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk FCM-Zero-v1.3.0.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk FCM-Zero-v1.3.1.apk
 
       - name: Create GitHub Release with APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.3.0.${{ github.run_number }}
-          name: FCM Zero v1.3.0 (Build ${{ github.run_number }})
+          tag_name: v1.3.1.${{ github.run_number }}
+          name: FCM Zero v1.3.1 (Build ${{ github.run_number }})
           body: |
-            ### Có gì mới trong FCM Zero v1.3.0:
-            - **Đồng bộ cơ chế xin Full Quyền HyperOS/MIUI:** Sao chép chuẩn khai báo quyền từ file tham chiếu để gọi bảng cấp quyền gộp ngay lần đầu mở app.
-            - **Tự động ghi đè `MILLET_NO_RESTRICT_APP` ngay khi bật Không hạn chế nền:** Cập nhật tức thì danh sách `com.*` vào bảng `Settings.System` và giữ nguyên danh sách cũ.
-            - **Nâng cấp tab Ủng hộ (Donate):** Tự động nhận diện vùng Việt Nam qua SIM/IP/Ngôn ngữ/GPS và thêm nút **Chuyển khoản nhanh** mở thẳng App Ngân hàng (VietQR Deeplink) điền sẵn số tài khoản.
-          files: FCM-Zero-v1.3.0.apk
+            ### Có gì mới trong FCM Zero v1.3.1:
+            - **Mở rộng không gian danh sách ứng dụng:** Toàn bộ trang chủ cuộn mượt mà, dễ dàng tìm kiếm và chọn app cần fix.
+            - **Nạp sẵn bộ gói cốt lõi `MILLET_NO_RESTRICT_APP`:** Giữ nguyên `io.github.muntashirakon.setedit`, các dịch vụ Google Play Services, Location, GitHub và danh sách app của người dùng.
+            - **Fix mở trực tiếp MoMo, ZaloPay & Ngân hàng:** Gửi thẳng ảnh QR qua `ACTION_SEND` vào ứng dụng ngân hàng/ví điện tử, khắc phục hoàn toàn lỗi web VietQR.
+            - **Đa ngôn ngữ toàn diện:** Tự động nhận diện theo vùng/ngôn ngữ hệ thống (`system_locales`) và hỗ trợ chuyển đổi 8 ngôn ngữ trên toàn bộ các menu.
+          files: FCM-Zero-v1.3.1.apk
