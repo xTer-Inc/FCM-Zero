@@ -31,16 +31,16 @@ jobs:
         run: ./gradlew assembleDebug
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk FCM-Zero-v1.2.1.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk FCM-Zero-v1.3.0.apk
 
       - name: Create GitHub Release with APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.2.1.${{ github.run_number }}
-          name: FCM Zero v1.2.1 (Build ${{ github.run_number }})
+          tag_name: v1.3.0.${{ github.run_number }}
+          name: FCM Zero v1.3.0 (Build ${{ github.run_number }})
           body: |
-            ### Có gì mới trong FCM Zero v1.2.1:
-            - **Sửa chính xác khóa hệ thống `MILLET_NO_RESTRICT_APP` (bảng `Settings.System`):** Đọc đầy đủ toàn bộ các gói `com.*` đang có sẵn trong máy mà không làm mất danh sách cũ, tự động gộp thêm GMS và các app được chọn.
-            - **Tự động ghi danh sách trắng không cần ADB/Root:** Chỉ cần cấp quyền *Sửa cài đặt hệ thống (Modify system settings)* cho FCM Zero là ứng dụng có thể tự ghi và duy trì `MILLET_NO_RESTRICT_APP` 24/7.
-            - **Sửa lỗi đè chữ chân trang `© 2026 xTer`** ở cuối giao diện.
-          files: FCM-Zero-v1.2.1.apk
+            ### Có gì mới trong FCM Zero v1.3.0:
+            - **Đồng bộ cơ chế xin Full Quyền HyperOS/MIUI:** Sao chép chuẩn khai báo quyền từ file tham chiếu để gọi bảng cấp quyền gộp ngay lần đầu mở app.
+            - **Tự động ghi đè `MILLET_NO_RESTRICT_APP` ngay khi bật Không hạn chế nền:** Cập nhật tức thì danh sách `com.*` vào bảng `Settings.System` và giữ nguyên danh sách cũ.
+            - **Nâng cấp tab Ủng hộ (Donate):** Tự động nhận diện vùng Việt Nam qua SIM/IP/Ngôn ngữ/GPS và thêm nút **Chuyển khoản nhanh** mở thẳng App Ngân hàng (VietQR Deeplink) điền sẵn số tài khoản.
+          files: FCM-Zero-v1.3.0.apk
